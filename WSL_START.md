@@ -35,7 +35,25 @@
 
 本次检查时 Docker 在 WSL 不可用，因此尚未验证真实 Docker/MongoDB/模型的完整链路。
 
-## 三个 WSL 终端分别启动
+## 一键启动（推荐）
+
+已内置 `start.sh` 与 `stop.sh`，自动处理 Node 22 环境与启动顺序（MCP `:9000` → 后端 `:8000` → 前端 `:3000`）：
+
+```bash
+cd ~/projects/ERP-AGENT-open-source
+
+# 前台一键启动（按 Ctrl+C 一键全停）
+./start.sh
+
+# 后台一键启动（配合 ./stop.sh 停止）
+./start.sh -d
+./stop.sh
+
+# 首次体验 RAG：一键灌入 3 份示例知识库文档并启动
+./start.sh --seed-rag
+```
+
+## 三个 WSL 终端分别启动（如需单独调试某个服务）
 
 终端 1：MCP 服务
 

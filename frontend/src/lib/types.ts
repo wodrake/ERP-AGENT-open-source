@@ -172,3 +172,82 @@ export interface CapabilityCard {
   description: string;
   prompt: string;
 }
+
+// ===== 企业知识库 (RAG) =====
+export interface KnowledgeDoc {
+  doc_id: string;
+  filename: string;
+  file_ext: string;
+  file_hash: string;
+  file_size: number;
+  category: string;
+  scope: string;
+  owner_id: string;
+  chunk_count: number;
+  status: string;
+  embedding_model: string;
+  embedding_mode: string;
+  description: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface KnowledgeChunk {
+  chunk_id: string;
+  doc_id: string;
+  chunk_index: number;
+  content: string;
+  filename: string;
+  section_path: string;
+  page?: number | null;
+  category: string;
+  char_count: number;
+}
+
+export interface KnowledgeStats {
+  enabled: boolean;
+  store_backend: string;
+  embedding_provider: string;
+  embedding_model: string;
+  document_count: number;
+  chunk_count: number;
+  categories: Record<string, number>;
+  supported_extensions: string[];
+  supported_categories: string[];
+}
+
+export interface KnowledgeSearchHit {
+  rank: number;
+  citation: string;
+  score: number;
+  vector_score?: number | null;
+  bm25_score?: number | null;
+  doc_id: string;
+  chunk_id: string;
+  chunk_index: number;
+  filename: string;
+  category: string;
+  section_path: string;
+  page?: number | null;
+  content: string;
+}
+
+export interface KnowledgeSearchResponse {
+  query: string;
+  hits: KnowledgeSearchHit[];
+  meta: {
+    mode: string;
+    embedding_model?: string;
+    total_candidates: number;
+    hit_count: number;
+    top_score: number;
+    latency_ms: number;
+  };
+}
+
+export interface KnowledgeUploadResponse {
+  status: "created" | "duplicate" | "replaced";
+  chunks_indexed: number;
+  embedding_mode: string;
+  document: KnowledgeDoc;
+}

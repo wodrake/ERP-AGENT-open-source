@@ -27,7 +27,8 @@ from .schema import ProcurementContext
 from .log_utils import agent_logger
 from .memory.config import DEFAULT_MEMORY_CONFIG
 from .memory.keeper import MemoryKeeper
-from .memory.prompts import MAIN_SYSTEM_PROMPT, MEMORY_USAGE_PROMPT
+from .memory.prompts import MAIN_SYSTEM_PROMPT, MEMORY_USAGE_PROMPT, RAG_USAGE_PROMPT
+from .rag.config import DEFAULT_RAG_CONFIG
 
 # 项目路径
 PROJECT_ROOT = Path(__file__).parent.parent.parent
@@ -297,6 +298,15 @@ def create_main_agent(
     if DEFAULT_MEMORY_CONFIG.memory_tools_enabled:
         from .tools.memory_tools import read_memory, remember
         custom_tools.extend([read_memory, remember])
+
+    # 企业知识库 RAG：按需混合检索（向量 + BM25 RRF）
+    if DEFAULT_RAG_CONFIG.enabled:
+        from .tools.rag_tools import (
+            search_knowledge_base,
+            list_knowledge_docs,
+            get_chunk_context,
+        )
+        custom_tools.extend([search_knowledge_base, list_knowledge_docs, get_chunk_context])
     all_tools = mcp_tools + custom_tools
 
     # Prompt disclosure is independent from physical sandbox file synchronization.
@@ -410,6 +420,8 @@ def create_main_agent(
     )
     if DEFAULT_MEMORY_CONFIG.memory_tools_enabled:
         system_prompt += MEMORY_USAGE_PROMPT
+    if DEFAULT_RAG_CONFIG.enabled:
+        system_prompt += RAG_USAGE_PROMPT
     # 注入子Agent委派上下文协议
     if delegation_prompt:
         system_prompt += delegation_prompt

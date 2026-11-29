@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Sidebar from "@/components/sidebar/Sidebar";
 import ChatArea from "@/components/chat/ChatArea";
+import KnowledgeDrawer from "@/components/knowledge/KnowledgeDrawer";
 import { useChat } from "@/hooks/useChat";
 import { useHistory } from "@/hooks/useHistory";
 import { getMessages } from "@/lib/api";
@@ -12,6 +13,7 @@ export default function Home() {
   const chat = useChat();
   const history = useHistory();
   const wasStreaming = useRef(false);
+  const [kbOpen, setKbOpen] = useState(false);
 
   // 聊天结束后自动刷新历史列表
   useEffect(() => {
@@ -77,6 +79,7 @@ export default function Home() {
         searchQuery={history.searchQuery}
         onSearchChange={history.setSearchQuery}
         onNewChat={chat.newChat}
+        onOpenKnowledge={() => setKbOpen(true)}
         onSelectThread={handleSelectThread}
         onDeleteThread={handleDeleteThread}
       />
@@ -95,6 +98,7 @@ export default function Home() {
         onSupplement={handleSupplement}
         onResume={handleResume}
       />
+      <KnowledgeDrawer open={kbOpen} onClose={() => setKbOpen(false)} />
     </div>
   );
 }

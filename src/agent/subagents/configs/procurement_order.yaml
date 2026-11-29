@@ -14,6 +14,7 @@ tools:
   - part_search
   - supplier_query
   - supplier_get
+  - search_knowledge_base
 
 # ===== 上下文传递协议 =====
 context_protocol:

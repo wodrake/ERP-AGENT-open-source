@@ -19,6 +19,7 @@ tools:
   - order_page
   - generate_chart
   - web_search
+  - search_knowledge_base
 
 # ===== 上下文传递协议 =====
 # 定义主Agent委派任务时传递的上下文结构，以及子Agent返回结果的格式

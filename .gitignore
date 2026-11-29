@@ -32,9 +32,13 @@ next-env.d.ts
 
 # ============ 生成文件 / 下载目录 ============
 src/download/
+data/rag_uploads/
+data/rag_cache/
 
 # ============ 日志 ============
 *.log
+logs/
+.run/
 
 # ============ IDE / 系统 ============
 .vscode/

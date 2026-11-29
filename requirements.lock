@@ -256,6 +256,13 @@ more-itertools==11.2.1
     #   jaraco-functools
 motor==3.7.1
     # via -r requirements.txt
+# RAG document parsing (PDF / DOCX)
+lxml==6.2.0
+    # via python-docx
+pypdf==7.2.0
+    # via -r requirements.txt
+python-docx==1.2.0
+    # via -r requirements.txt
 numpy==2.5.5
     # via
     #   contourpy

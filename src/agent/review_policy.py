@@ -16,7 +16,7 @@ from .log_utils import agent_logger
 class ReviewRoute(BaseModel):
     model_config = ConfigDict(extra="forbid")
     decision: Literal["skip", "review", "uncertain"]
-    task_type: Literal["default", "analysis", "order", "inventory", "supplier"] = "default"
+    task_type: Literal["default", "analysis", "order", "inventory", "supplier", "knowledge"] = "default"
     reason: str = Field(min_length=1, max_length=240)
     checks: list[Literal["calculation", "sources", "constraints", "comparison", "artifact"]] = Field(default_factory=list, max_length=5)
 

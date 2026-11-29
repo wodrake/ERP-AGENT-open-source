@@ -1,4 +1,13 @@
-import { Conversation, ChatRequest, ResumeRequest } from "./types";
+import {
+  Conversation,
+  ChatRequest,
+  ResumeRequest,
+  KnowledgeDoc,
+  KnowledgeChunk,
+  KnowledgeStats,
+  KnowledgeSearchResponse,
+  KnowledgeUploadResponse,
+} from "./types";
 
 const BASE_URL = "http://localhost:8000/api";
 
@@ -88,4 +97,91 @@ export async function deleteConversation(threadId: string): Promise<void> {
     method: "DELETE",
   });
   if (!res.ok) throw new Error(`Delete failed: ${res.status}`);
+}
+
+// ===== 企业知识库 (RAG) API =====
+export async function getKnowledgeStats(): Promise<KnowledgeStats> {
+  const res = await fetch(`${BASE_URL}/knowledge/stats?user_id=${USER_ID}`);
+  if (!res.ok) throw new Error(`Stats failed: ${res.status}`);
+  return res.json();
+}
+
+export async function getKnowledgeDocs(category?: string): Promise<KnowledgeDoc[]> {
+  const params = new URLSearchParams({ user_id: USER_ID });
+  if (category) params.set("category", category);
+  const res = await fetch(`${BASE_URL}/knowledge/docs?${params.toString()}`);
+  if (!res.ok) throw new Error(`List docs failed: ${res.status}`);
+  const data = await res.json();
+  return data.documents ?? [];
+}
+
+export async function uploadKnowledgeDoc(
+  file: File,
+  options: {
+    category?: string;
+    scope?: "shared" | "private";
+    description?: string;
+    overwrite?: boolean;
+  } = {}
+): Promise<KnowledgeUploadResponse> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("category", options.category || "general");
+  form.append("scope", options.scope || "shared");
+  form.append("user_id", USER_ID);
+  form.append("description", options.description || "");
+  form.append("overwrite", String(Boolean(options.overwrite)));
+
+  const res = await fetch(`${BASE_URL}/knowledge/upload`, {
+    method: "POST",
+    body: form,
+  });
+  if (!res.ok) {
+    let detail = `Upload failed: ${res.status}`;
+    try {
+      const err = await res.json();
+      if (err?.detail) detail = err.detail;
+    } catch {
+      // ignore json parse error
+    }
+    throw new Error(detail);
+  }
+  return res.json();
+}
+
+export async function getKnowledgeChunks(
+  docId: string
+): Promise<{ document: KnowledgeDoc; chunks: KnowledgeChunk[]; total: number }> {
+  const res = await fetch(
+    `${BASE_URL}/knowledge/docs/${docId}/chunks?user_id=${USER_ID}`
+  );
+  if (!res.ok) throw new Error(`Chunks failed: ${res.status}`);
+  return res.json();
+}
+
+export async function deleteKnowledgeDoc(docId: string): Promise<void> {
+  const res = await fetch(
+    `${BASE_URL}/knowledge/docs/${docId}?user_id=${USER_ID}`,
+    { method: "DELETE" }
+  );
+  if (!res.ok) throw new Error(`Delete doc failed: ${res.status}`);
+}
+
+export async function searchKnowledge(
+  query: string,
+  options: { top_k?: number; category?: string; doc_id?: string } = {}
+): Promise<KnowledgeSearchResponse> {
+  const res = await fetch(`${BASE_URL}/knowledge/search`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      query,
+      top_k: options.top_k ?? 5,
+      category: options.category || null,
+      doc_id: options.doc_id || null,
+      user_id: USER_ID,
+    }),
+  });
+  if (!res.ok) throw new Error(`Search failed: ${res.status}`);
+  return res.json();
 }

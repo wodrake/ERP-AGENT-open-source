@@ -119,9 +119,10 @@ def create_secure_sandbox(config: SandboxConfig | None = None) -> CustomOpenSand
         "tmpfs": {
             "/tmp": f"rw,noexec,nosuid,size={config.tmpfs_size}",
             "/workspace": f"rw,noexec,nosuid,size=256m",
-            # ``--read-only`` 会让根目录下的 /skills 不可写；Skills 同步、
-            # 用户 Skills 恢复都必须在独立的可写挂载点完成。
+            # ``--read-only`` 会让根目录下的 /skills、/large_tool_results 不可写；
+            # Skills 同步、用户 Skills 恢复与大工具结果落盘必须在独立的可写挂载点完成。
             "/skills": "rw,nosuid,nodev,size=128m",
+            "/large_tool_results": "rw,noexec,nosuid,size=64m",
         },
     }
 

@@ -149,7 +149,7 @@ class JsonModeRubricMiddleware(RubricMiddleware):
         if not hasattr(model, "bind"):
             # 允许传入 provider:model 等字符串；此时退回框架默认实现。
             return None
-        return model.bind(response_format={"type": "json_object"})
+        return model.bind(response_format={"type": "json_object"}).with_config(tags=["internal_grader"])
 
     def _invoke_grader(self, state, iteration: int, correction: str | None = None, *, context: object | None = None):
         if self._tools:

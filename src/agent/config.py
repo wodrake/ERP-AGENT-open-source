@@ -12,7 +12,7 @@ LLM_MODEL = get_env("LLM_MODEL", "deepseek-flash")
 LLM_BASE_URL = get_env("LLM_BASE_URL", "https://api.deepseek.com")
 LLM_API_KEY = get_env("DEEPSEEK_API_KEY", "")
 LLM_TEMPERATURE = 0.1
-LLM_MAX_TOKENS = 4096
+LLM_MAX_TOKENS = get_env_int("LLM_MAX_TOKENS", 16384)
 LLM_REASONING_EFFORT = get_env("LLM_REASONING_EFFORT", "high")
 
 

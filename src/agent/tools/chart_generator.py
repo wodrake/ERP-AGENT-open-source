@@ -284,7 +284,7 @@ def generate_chart(
         sandbox.write_file(script_path, CHART_SCRIPT)
 
         # 安装依赖（仅首次，后续复用缓存）
-        sandbox.execute("pip install -q matplotlib numpy 2>/dev/null || true", timeout=60)
+        sandbox.execute("python -c 'import matplotlib, numpy' 2>/dev/null || pip install -q matplotlib numpy 2>/dev/null || true", timeout=60)
 
         # 在沙箱内执行图表生成
         result = sandbox.execute(f"python {script_path} {params_path}", timeout=30)

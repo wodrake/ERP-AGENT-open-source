@@ -43,6 +43,7 @@ def _upload_project_to_sandbox(sandbox) -> bool:
     """
     skip_patterns = [
         ".git", "__pycache__", "node_modules", ".next", ".venv",
+        "rag_cache", "logs", ".run",
         ".env", ".env.*", "*.pem", "*.key",
         ".eggs", "*.pyc", "*.pyo", ".DS_Store", ".docker",
         "*.png", "*.jpg", "*.jpeg", "*.gif",  # 生成物不传
@@ -84,7 +85,7 @@ def _upload_project_to_sandbox(sandbox) -> bool:
             raise RuntimeError(f"archive upload failed: {errors or 'no response'}")
 
         unpack = sandbox.execute(
-            f"tar -xzf '{archive_path}' -C '{remote_dir}' && rm -f '{archive_path}'"
+            f"tar --no-same-permissions --no-same-owner -xzf '{archive_path}' -C '{remote_dir}' && rm -f '{archive_path}'"
         )
         if unpack.exit_code != 0:
             raise RuntimeError(f"archive extraction failed: {unpack.output}")

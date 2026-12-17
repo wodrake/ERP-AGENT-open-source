@@ -20,6 +20,7 @@ from pathlib import Path
 from langchain_core.tools import tool
 
 from ..log_utils import agent_logger
+from ..backends.sandbox_holder import get_sandbox
 
 DOWNLOAD_DIR = Path(__file__).parent.parent.parent / "download"
 
@@ -68,6 +69,31 @@ def download_sandbox_file(remote_path: str, filename: str = "") -> str:
 
     if not filename:
         filename = Path(remote_path).name
+
+    # === 方式0：优先使用当前会话绑定的真实沙箱 ===
+    active_sb = get_sandbox()
+    if active_sb is not None:
+        try:
+            check = active_sb.execute(f"test -f '{remote_path}' && echo EXISTS || echo NOT_FOUND")
+            if check.exit_code == 0 and "EXISTS" in (check.output or ""):
+                res_list = active_sb.download_files([remote_path])
+                if res_list and res_list[0].content is not None and not res_list[0].error:
+                    content = res_list[0].content
+                    target = DOWNLOAD_DIR / filename
+                    target.write_bytes(content)
+                    download_url = f"http://localhost:8000/api/download/{filename}"
+                    agent_logger.info(
+                        f"File downloaded from active sandbox: {remote_path} -> {target} ({len(content)} bytes)"
+                    )
+                    return (
+                        f"✅ 文件已从沙箱下载!\n"
+                        f"沙箱路径: {remote_path}\n"
+                        f"文件大小: {len(content) / 1024:.1f} KB\n"
+                        f"下载链接: {download_url}\n"
+                        f"本地路径: {target}"
+                    )
+        except Exception as e:
+            agent_logger.warning(f"Active sandbox download fallback: {e}")
 
     # === 方式1：从 Docker 沙箱下载 ===
     container, docker_client = _get_docker_container()
@@ -165,6 +191,11 @@ def list_sandbox_files(path: str = "/workspace") -> str:
     Returns:
         文件列表
     """
+    active_sb = get_sandbox()
+    if active_sb is not None:
+        res = active_sb.execute(f"ls -lah '{path}'")
+        if res.exit_code == 0:
+            return f"沙箱目录 {path}:\n{res.output}" if res.output else f"目录为空: {path}"
     container, docker_client = _get_docker_container()
     if container is None:
         return "沙箱不可用"

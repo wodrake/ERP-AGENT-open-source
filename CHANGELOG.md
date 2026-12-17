@@ -5,6 +5,28 @@
 
 ---
 
+## [2026-12-18] 7 层 Docker 沙箱兼容性修复、大图下载与评审流净化
+
+### 修复
+- **Docker `--read-only` 沙箱文件上传兼容（`src/agent/backends/custom_opensandbox.py`、`sandbox_setup.py`、`main_agent.py`）**：
+  - 兼容新版 Docker Engine（API 1.55）对 `--read-only` 容器及 `tmpfs` 子目录拒绝 `put_archive`（400/404）的行为：新增 `_put_archive_safe()`，失败时自动回退至 `exec_create` + `stdin` 管道流式执行 `tar --no-same-permissions --no-same-owner` 解压，完整保留 7 层安全隔离（`--read-only` + `seccomp` + `cap-drop ALL`）。
+  - 在 `tmpfs` 中新增 `/large_tool_results`（64m）可写挂载点，支持大工具结果在只读容器内原生落盘；项目初始化上传跳过 `rag_cache`、`logs` 与 `.run`，沙箱冷启动由 ~27 s 降至 **~2.5 s**。
+- **`seccomp.json` 现代 glibc / Python 兼容（`src/agent/backends/seccomp.json`）**：
+  - 在 `SCMP_ACT_ALLOW` 白名单补齐 `faccessat2`、`fchmodat2` 与 `ioctl`，解决 Debian 12 / Python 3.11+ 在容器内直接执行 `python script.py` 及 `generate_chart` 报 `[Errno 1] Operation not permitted` 的问题。
+- **沙箱大图下载截断与容器绑定修复（`custom_opensandbox.py`、`src/agent/tools/download_sandbox_file.py`、`chart_generator.py`）**：
+  - `read_file_bytes()` 与 `download_files()` 改为直连 `exec_run(["base64", path])`，消除 `execute()` 100 KB 截断导致 >73 KB 高清 PNG 无法下载的问题。
+  - `download_sandbox_file` 与 `list_sandbox_files` 优先走当前会话绑定的 `get_sandbox()`，避免误连历史遗留容器；`generate_chart` 检测到 `matplotlib`/`numpy` 已预装时跳过离线 `pip install`。
+- **思考模式长输出与内部评审流净化（`src/agent/config.py`、`middlewares/json_grader.py`、`src/api_view/api/chat.py`）**：
+  - `LLM_MAX_TOKENS` 默认值由 `4096` 提升至 `16384`（支持环境变量覆盖），避免思考模式下长表输出将额度耗尽于推理过程导致正文为空。
+  - 为 `JsonModeRubricMiddleware` 打上 `internal_grader` 标签，并在 `chat.py` 仅向前端流式输出 AI 消息，彻底阻止内部评审器 JSON 与 `RubricMiddleware` 内部提示泄漏进用户聊天气泡。
+
+### 验证
+- `/health` 恢复全绿 `status: ok`（`mode: docker`、`seccomp: enforced`、`local_fallback: false`）。
+- 7 层只读 + `seccomp` 沙箱实测：`python script.py` 退出码 0、`generate_chart` 2 s 内生成 PNG、`download_sandbox_file` 及 220 KB 二进制往返 SHA-256 字节级一致。
+- 端到端重跑「查询所有零部件的库存和价格信息」与「对所有供应商进行综合分析并生成对比图表」，完整输出结构化明细与 PNG 图表，无超限中断与评审文本泄漏。
+
+---
+
 ## [2026-11-29] 企业知识库（Agentic Hybrid RAG）与一键启停脚本
 
 ### 新增

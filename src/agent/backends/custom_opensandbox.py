@@ -172,11 +172,16 @@ class CustomOpenSandbox(BaseSandbox):
         return resp.output
 
     def read_file_bytes(self, path: str) -> bytes:
-        """读取沙箱内文件内容（二进制，base64 传输）"""
-        resp = self.execute(f"base64 '{path}'")
-        if resp.exit_code != 0:
-            raise FileNotFoundError(f"Cannot read file: {path} — {resp.output}")
-        return base64.b64decode(resp.output.strip())
+        """读取沙箱内文件内容（二进制，直连 exec_run 避免 100KB 截断）"""
+        if self._container is None:
+            raise FileNotFoundError(f"Sandbox not connected: {path}")
+        res = self._container.exec_run(["base64", path], demux=True)
+        stdout = res.output[0] if isinstance(res.output, tuple) else res.output
+        stderr = res.output[1] if isinstance(res.output, tuple) else b""
+        if res.exit_code != 0 or not stdout:
+            err_txt = (stderr or b"").decode("utf-8", "replace").strip()
+            raise FileNotFoundError(f"Cannot read file: {path} — {err_txt}")
+        return base64.b64decode(stdout.strip())
 
     def write_file(self, path: str, content: str | bytes) -> str:
         """写入内容到沙箱内文件（自动创建父目录）"""
@@ -344,16 +349,14 @@ class CustomOpenSandbox(BaseSandbox):
     # ============================================================
 
     def download_files(self, paths: list[str]) -> list[FileDownloadResponse]:
-        """从容器中下载文件（base64 传输）"""
+        """从容器中下载文件（二进制无截断 base64 传输）"""
         results = []
         for path in paths:
             try:
-                resp = self.execute(f"base64 '{path}'")
-                if resp.exit_code == 0 and resp.output.strip():
-                    content = base64.b64decode(resp.output.strip())
-                    results.append(FileDownloadResponse(path=path, content=content, error=None))
-                else:
-                    results.append(FileDownloadResponse(path=path, content=None, error="file_not_found"))
+                content = self.read_file_bytes(path)
+                results.append(FileDownloadResponse(path=path, content=content, error=None))
+            except FileNotFoundError:
+                results.append(FileDownloadResponse(path=path, content=None, error="file_not_found"))
             except Exception as e:
                 results.append(FileDownloadResponse(path=path, content=None, error=str(e)))
         return results
@@ -369,8 +372,49 @@ class CustomOpenSandbox(BaseSandbox):
         except Exception as e:
             return f"Download failed: {e}"
 
+    def _put_archive_safe(self, dir_name: str, tar_bytes: bytes, *, gzipped: bool = False) -> None:
+        """向容器解压 tar；Docker Engine 在 --read-only 容器拒绝 put_archive 时回退到 exec stdin 管道。"""
+        try:
+            self._container.put_archive(dir_name, tar_bytes)
+            return
+        except Exception:
+            pass
+
+        import socket as _socket
+
+        flags = "-xzf" if gzipped else "-xf"
+        exec_id = self._client.api.exec_create(
+            self._container.id,
+            ["tar", "--no-same-permissions", "--no-same-owner", flags, "-", "-C", dir_name],
+            stdin=True,
+            stdout=True,
+            stderr=True,
+        )["Id"]
+        sock = self._client.api.exec_start(exec_id, socket=True)
+        try:
+            raw_sock = getattr(sock, "_sock", sock)
+            raw_sock.sendall(tar_bytes)
+            try:
+                raw_sock.shutdown(_socket.SHUT_WR)
+            except OSError:
+                pass
+            output = b""
+            while True:
+                chunk = raw_sock.recv(4096)
+                if not chunk:
+                    break
+                output += chunk
+        finally:
+            try:
+                sock.close()
+            except Exception:
+                pass
+        exit_code = self._client.api.exec_inspect(exec_id).get("ExitCode", 0)
+        if exit_code != 0:
+            raise RuntimeError(f"tar exec upload failed (exit={exit_code}): {output.decode('utf-8', 'replace')[:300]}")
+
     def upload_files(self, files: list[tuple[str, bytes]]) -> list[FileUploadResponse]:
-        """上传文件到容器（tar 流方式）"""
+        """上传文件到容器（tar 流方式，兼容 --read-only 根文件系统）"""
         results = []
         for path, content in files:
             try:
@@ -384,14 +428,16 @@ class CustomOpenSandbox(BaseSandbox):
                     tar.addfile(info, io.BytesIO(content))
                 tar_stream.seek(0)
 
-                self._container.put_archive(dir_name, tar_stream.read())
+                if dir_name not in ("/", "/tmp", "/workspace", "/skills", "/large_tool_results"):
+                    self.execute(f"mkdir -p '{dir_name}'")
+                self._put_archive_safe(dir_name, tar_stream.read(), gzipped=False)
                 results.append(FileUploadResponse(path=path, error=None))
             except Exception as e:
                 results.append(FileUploadResponse(path=path, error=str(e)))
         return results
 
     def upload_directory(self, local_dir: str, remote_dir: str) -> str:
-        """上传整个目录到沙箱（tar 打包传输）"""
+        """上传整个目录到沙箱（tar 打包传输，兼容 --read-only 根文件系统）"""
         from pathlib import Path
         local_path = Path(local_dir)
         if not local_path.exists():
@@ -404,7 +450,7 @@ class CustomOpenSandbox(BaseSandbox):
 
         try:
             self.execute(f"mkdir -p '{remote_dir}'")
-            self._container.put_archive(remote_dir, tar_stream.read())
+            self._put_archive_safe(remote_dir, tar_stream.read(), gzipped=True)
             return f"OK: uploaded {local_dir} -> {remote_dir}"
         except Exception as e:
             return f"Upload directory failed: {e}"

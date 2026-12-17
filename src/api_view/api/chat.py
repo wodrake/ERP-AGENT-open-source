@@ -256,7 +256,7 @@ async def stream_chat_response(
                 # Routing output is internal control data, never assistant text
                 # or a user-visible tool invocation.
                 metadata = chunk[1] if isinstance(chunk, (tuple, list)) and len(chunk) > 1 else {}
-                if isinstance(metadata, dict) and "review_router" in (metadata.get("tags") or []):
+                if isinstance(metadata, dict) and ({"review_router", "internal_grader"} & set(metadata.get("tags") or [])):
                     continue
                 # chunk 格式: (message_chunk, metadata_dict)
                 if isinstance(chunk, (list, tuple)) and len(chunk) >= 1:
@@ -335,7 +335,9 @@ async def stream_chat_response(
                     })
                     continue
 
-                # AIMessage 纯文本 → token 事件
+                # AIMessage 纯文本 → token 事件（忽略 RubricMiddleware 注入的内部 HumanMessage）
+                if token_type not in ("ai", "AIMessageChunk"):
+                    continue
                 if content and isinstance(content, str) and content.strip():
                     # 首次收到 token 时结束 thinking
                     if not thinking_emitted:

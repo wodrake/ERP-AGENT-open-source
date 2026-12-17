@@ -48,6 +48,7 @@
 
 | 日期 | 里程碑 | 核心内容 | 详情 |
 | :--- | :--- | :--- | :--- |
+| **2026-12-18** | **Docker 沙箱加固修复 & 图表/流式净化** | 兼容新版 Docker 只读容器 tar 上传、补齐 `seccomp`（`faccessat2`/`fchmodat2`/`ioctl`）、修复大图下载 100 KB 截断与容器绑定、提升思考模式输出上限并过滤内部评审流泄漏 | [CHANGELOG](CHANGELOG.md#2026-12-18-7-层-docker-沙箱兼容性修复大图下载与评审流净化) |
 | **2026-11-29** | **企业知识库 RAG & 本机一键启停** | 全栈落地 Agentic Hybrid RAG（MD/TXT/PDF/DOCX + `bge-small-zh-v1.5` + BM25 RRF + 前端抽屉），新增 `start.sh` / `stop.sh` 本机开发一键启停 | [RAG 说明](docs/RAG.md) |
 | **2026-11-18** | **写操作安全闭环（R1）& 工程基线（R4）** | 8 个写工具统一 `WRITE_TOOLS` + `approval_id` 审计幂等；DeepSeek `json_object` 审查修复；新增 `docker compose up`、GitHub Actions CI 与 MIT 协议 | [CHANGELOG](CHANGELOG.md#2026-11-18-写操作安全闭环r1与工程化基线r4) |
 | **2026-10-23** | **Langfuse 可观测性与实测验收** | 元数据级隐私追踪（HMAC 假名化）、修复 SSE 中断遗漏；模拟 ERP 真实模型验收 **36/36**、87 项组件回归通过 | [Langfuse 接入](docs/LANGFUSE.md) |

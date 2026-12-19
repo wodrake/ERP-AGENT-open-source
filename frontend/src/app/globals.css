@@ -147,3 +147,33 @@ body {
 .typing-dot:nth-child(2) {
   animation-delay: -0.16s;
 }
+
+.erp-sign{min-height:100dvh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 15% 15%,#d6f4ee,transparent 55%),#f4f7fa;color:#132d37}
+.erp-sign section{width:min(940px,100%);min-height:548px;display:grid;grid-template-columns:45% 55%;border-radius:26px;overflow:hidden;box-shadow:0 30px 80px #1138481a;background:white}
+.erp-sign aside{background:radial-gradient(circle at 65% 42%,#14887b,#11454c 70%,#0c3544);position:relative;display:flex;flex-direction:column;justify-content:space-between;color:#fff;padding:42px}
+.erp-sign strong,.erp-sign span,.erp-sign button,.erp-sign footer,.erp-account summary,.erp-account button{display:flex;align-items:center;gap:10px}
+.erp-sign aside small{color:#96e7d7;letter-spacing:3px;font-size:11px}
+.erp-sign h1{font-size:34px;font-weight:700;margin:9px 0}
+.erp-sign p{color:#69818b;font-size:14px;line-height:1.7}
+.erp-sign aside p{color:#b5dcd9}
+.erp-figure{height:235px;display:grid;place-items:center;color:#c6fff1;position:relative}
+.erp-figure i{position:absolute;width:150px;height:150px;border:1px solid #9bffdf77;border-radius:24%;transform:rotate(30deg)}
+.erp-figure i:nth-child(2){transform:rotate(45deg);width:190px;height:190px;opacity:.6}
+.erp-figure i:nth-child(3){transform:rotate(60deg);width:230px;height:230px;opacity:.4}
+.erp-sign form{align-self:center;padding:clamp(28px,5vw,68px)}
+.erp-sign h2{font-size:27px;font-weight:700;margin-bottom:6px}
+.erp-sign label{display:block;font-weight:600;font-size:14px;margin-top:24px}
+.erp-sign span{border:1px solid #d5dfe2;border-radius:11px;padding:13px;margin-top:8px}
+.erp-sign span:focus-within{border-color:#128370;box-shadow:0 0 0 3px #12837015}
+.erp-sign input{flex:1;min-width:0;outline:none;font-weight:400}
+.erp-sign span svg{width:17px;height:17px;color:#789}
+.erp-sign button{width:100%;background:#116d62;color:#fff;justify-content:center;border-radius:11px;padding:14px;cursor:pointer;margin-top:28px}
+.erp-sign button:hover{background:#11554f}
+.erp-sign footer{font-size:12px;color:#65838c;margin-top:20px;justify-content:center}
+.erp-sign [role=alert]{color:#bc482b;font-size:13px;margin-top:12px}
+.erp-account{position:fixed;bottom:7px;left:13px;width:249px;color:#125c56;z-index:10;font-size:13px}
+.erp-account summary,.erp-account div{padding:9px 13px;background:#e5f3f0;border-radius:10px;cursor:pointer}
+.erp-account div{position:absolute;bottom:44px;background:white;box-shadow:0 6px 32px #142c4226;width:100%;max-height:60vh;overflow:auto}
+.erp-account code,.erp-account p{display:block;color:#657583;font-size:12px;margin:5px 0}
+.erp-account button{cursor:pointer;color:#b34532;padding:10px 0}
+@media(max-width:700px){.erp-sign section{grid-template-columns:100%}.erp-sign aside{padding:24px}.erp-sign aside strong,.erp-figure,.erp-sign aside p{display:none}.erp-sign h1{font-size:25px}}

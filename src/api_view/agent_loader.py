@@ -11,6 +11,7 @@ from typing import Any, Optional
 from datetime import datetime
 
 from ..agent.log_utils import web_logger
+from ..agent.gateway import binding_id
 from ..agent.schema import ProcurementContext
 from .web_config import get_db
 
@@ -26,6 +27,7 @@ class AgentSession:
     mcp_tool_count: int = 0
     degraded: bool = False
     expires_at: float | None = None
+    access: str = ""
 
 
 class AgentLoader:
@@ -121,7 +123,7 @@ class AgentLoader:
             self._sessions_lock = asyncio.Lock()
         async with self._sessions_lock:
             existing = self._sessions.get(user_id)
-            if existing is not None and self._session_reusable(existing):
+            if existing is not None and existing.access == binding_id() and self._session_reusable(existing):
                 return existing
             build_lock = self._session_build_locks.setdefault(user_id, asyncio.Lock())
 
@@ -129,7 +131,7 @@ class AgentLoader:
             refresh_mcp = False
             async with self._sessions_lock:
                 existing = self._sessions.get(user_id)
-                if existing is not None and self._session_reusable(existing):
+                if existing is not None and existing.access == binding_id() and self._session_reusable(existing):
                     return existing
                 refresh_mcp = existing is not None and existing.degraded
 
@@ -142,7 +144,8 @@ class AgentLoader:
                 user_id=user_id,
                 username=username,
                 agent=agent,
-                run_lock=asyncio.Lock(),
+                run_lock=existing.run_lock if existing else asyncio.Lock(),
+                access=binding_id(),
                 mcp_tool_count=mcp_count,
                 degraded=degraded,
                 expires_at=(self._now() + ttl) if degraded else None,

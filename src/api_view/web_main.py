@@ -97,6 +97,8 @@ app.add_middleware(
 # 注册路由
 from fastapi import Depends
 from .gateway_auth import check_identity
+from .login import router as login_router
+app.include_router(login_router)
 for router in (chat_router, history_router, knowledge_router):
     app.include_router(router, dependencies=[Depends(check_identity)])
 

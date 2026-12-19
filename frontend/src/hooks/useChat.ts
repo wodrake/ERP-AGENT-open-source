@@ -7,7 +7,7 @@ import { streamChat, resumeChat } from "@/lib/api";
 import { useSSE } from "./useSSE";
 
 import { USER_ID } from "@/lib/api";
-const USERNAME = "采购管理员";
+const USERNAME = typeof window === "undefined" ? "用户" : sessionStorage.getItem("erp.name") || "用户";
 
 export type HarnessPhase = "idle" | "thinking" | "planning" | "executing" | "reviewing" | "done";
 

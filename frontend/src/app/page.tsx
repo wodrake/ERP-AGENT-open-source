@@ -9,7 +9,13 @@ import { useHistory } from "@/hooks/useHistory";
 import { getMessages } from "@/lib/api";
 import { ChatMessage } from "@/lib/types";
 
+import Access from "@/components/Access";
+
 export default function Home() {
+  return <Access><Workspace /></Access>;
+}
+
+function Workspace() {
   const chat = useChat();
   const history = useHistory();
   const wasStreaming = useRef(false);

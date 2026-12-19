@@ -13,9 +13,16 @@ async def check_identity(request: Request):
     scheme, _, secret = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() != "bearer" or not secret:
         raise HTTPException(401, "Missing ERP credential")
-    digest = sha256(secret.encode()).hexdigest()
-    uid = next((k for k, v in identities()[0].items()
-                if hmac.compare_digest(v["sha256"], digest)), None)
+    from ..agent import gateway
+    if gateway.managed():
+        from .login import call
+        profile = await call("me", secret)
+        uid = profile["user"]
+        gateway.identity.set((profile, secret))
+    else:
+        digest = sha256(secret.encode()).hexdigest()
+        uid = next((k for k, v in identities()[0].items()
+                    if hmac.compare_digest(v["sha256"], digest)), None)
     if not uid:
         raise HTTPException(401, "Unknown ERP credential")
     from .agent_loader import agent_loader

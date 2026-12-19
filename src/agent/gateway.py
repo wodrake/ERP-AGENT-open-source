@@ -11,8 +11,22 @@ import httpx
 session = ContextVar("ag_session", default=None)
 
 
+identity = ContextVar("ag_identity", default=None)
+
+
+def managed():
+    return os.getenv("AG_MANAGED") == "1"
+
+
+def binding_id():
+    current = identity.get()
+    if not current:
+        return ""
+    return sha256(json.dumps(current, sort_keys=True).encode()).hexdigest()
+
+
 def enabled():
-    return bool(os.getenv("AG_IDENTITY_FILE"))
+    return managed() or bool(os.getenv("AG_IDENTITY_FILE"))
 
 
 @lru_cache(maxsize=1)
@@ -28,6 +42,11 @@ def identities():
 
 
 def credential(uid):
+    if managed():
+        current = identity.get()
+        if not current or current[0]["user"] != uid:
+            raise RuntimeError("Missing verified AgentGate identity")
+        return current[1]
     users, keys = identities()
     return os.environ[keys[users[uid]["role"]]]
 

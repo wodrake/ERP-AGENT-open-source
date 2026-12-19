@@ -9,7 +9,7 @@ import {
   KnowledgeUploadResponse,
 } from "./types";
 
-const BASE_URL = "http://localhost:8000/api";
+const BASE_URL = "/api";
 
 // ===== 对话 API =====
 export async function streamChat(
@@ -83,7 +83,10 @@ function apiFetch(url: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
   const token = sessionStorage.getItem("erp.bearer");
   if (token) headers.set("Authorization", "Bearer " + token);
-  return fetch(url, { ...init, headers, redirect: "error" });
+  return fetch(url, { ...init, headers, redirect: "error" }).then(response => {
+    if (response.status === 401) window.dispatchEvent(new Event("erp-invalid"));
+    return response;
+  });
 }
 
 export async function getConversations(): Promise<Conversation[]> {

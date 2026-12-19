@@ -23,3 +23,7 @@
 ## 只读复测
 
 使用只允许 part_search 的账户。设置 ERP_AGENT_URL、ERP_USER、ERP_BEARER 后运行 python tests/live/gateway_readonly.py。会产生真实模型费用，并写入聊天记录。脚本仅输出匹配结果。验收样本要求后端存在“刹车片”且工具事件内容未被展示层的长度上限截断。网关审计中的 session_id 会再次对请求头做 SHA-256。
+
+## 动态鉴权缓存
+
+托管登录复用后端 HTTP 连接，每次请求独立携带登录令牌。权限校验和版本失效由网关完成，ERP 不缓存授权决定。参见[真实联调记录与复现步骤](reports/identity-cache.md)。

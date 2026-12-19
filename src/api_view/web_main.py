@@ -64,7 +64,10 @@ async def lifespan(app: FastAPI):
             )
         else:
             web_logger.info("SANDBOX_BACKEND=state; Docker warm pool is not started")
-        yield
+        import httpx
+        async with httpx.AsyncClient(timeout=5, trust_env=False) as client:
+            app.state.identity_client = client
+            yield
     finally:
         web_logger.info("Shutting down ERP Agent Web Server...")
         stop_event.set()

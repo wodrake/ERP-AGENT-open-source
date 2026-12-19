@@ -1,0 +1,29 @@
+{
+  "initial": {
+    "status": 403,
+    "elapsed_ms": 1.41
+  },
+  "first_after_grant": {
+    "status": 200,
+    "elapsed_ms": 90.51
+  },
+  "first_after_remove": {
+    "status": 403,
+    "elapsed_ms": 2.52
+  },
+  "chat": {
+    "done": true,
+    "rows": 3,
+    "matched": [
+      "name",
+      "partCode"
+    ]
+  },
+  "first_after_revoke": {
+    "status": 401,
+    "elapsed_ms": 2.77
+  },
+  "me_after_revoke": 401,
+  "login_after_revoke": 401,
+  "chat_after_revoke": 401
+}

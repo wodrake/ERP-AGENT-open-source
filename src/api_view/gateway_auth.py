@@ -16,7 +16,7 @@ async def check_identity(request: Request):
     from ..agent import gateway
     if gateway.managed():
         from .login import call
-        profile = await call("me", secret)
+        profile = await call(request, "me", secret)
         uid = profile["user"]
         gateway.identity.set((profile, secret))
     else:

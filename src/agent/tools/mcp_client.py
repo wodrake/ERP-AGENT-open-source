@@ -14,6 +14,7 @@ from typing import List
 from langchain_core.tools import BaseTool
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
+from .. import gateway
 from ..config import MCP_SERVER_URL, MCP_SSE_URL
 from ..log_utils import mcp_logger
 
@@ -58,7 +59,7 @@ def public_load_info() -> dict:
         return dict(_public_last)
 
 
-async def load_mcp_tools(force_refresh: bool = False) -> List[BaseTool]:
+async def load_mcp_tools(force_refresh: bool = False, *, uid: str = "") -> List[BaseTool]:
     """
     异步加载 MCP 工具列表（带重试和缓存）.
 
@@ -71,7 +72,7 @@ async def load_mcp_tools(force_refresh: bool = False) -> List[BaseTool]:
     global _cached_tools, _cache_time
 
     # 检查缓存
-    if not force_refresh and _cached_tools is not None:
+    if not gateway.enabled() and not force_refresh and _cached_tools is not None:
         if time.time() - _cache_time < CACHE_TTL:
             return _remember_load(_cached_tools)
 
@@ -82,7 +83,7 @@ async def load_mcp_tools(force_refresh: bool = False) -> List[BaseTool]:
         try:
             client = MultiServerMCPClient(
                 {
-                    "erp": {
+                    "erp": gateway.connection(uid) if gateway.enabled() else {
                         "url": MCP_SSE_URL,
                         "transport": "sse",
                     }
@@ -92,8 +93,9 @@ async def load_mcp_tools(force_refresh: bool = False) -> List[BaseTool]:
             tools = await client.get_tools()
 
             if tools:
-                _cached_tools = tools
-                _cache_time = time.time()
+                if not gateway.enabled():
+                    _cached_tools = tools
+                    _cache_time = time.time()
                 mcp_logger.info(
                     f"Loaded {len(tools)} MCP tools: {[t.name for t in tools]}"
                 )
@@ -119,7 +121,7 @@ async def load_mcp_tools(force_refresh: bool = False) -> List[BaseTool]:
     return _remember_load([])
 
 
-def load_mcp_tools_sync(force_refresh: bool = False) -> List[BaseTool]:
+def load_mcp_tools_sync(force_refresh: bool = False, *, uid: str = "") -> List[BaseTool]:
     """
     同步包装：加载 MCP 工具列表
 
@@ -129,7 +131,7 @@ def load_mcp_tools_sync(force_refresh: bool = False) -> List[BaseTool]:
     """
     # 先检查缓存
     global _cached_tools, _cache_time
-    if not force_refresh and _cached_tools is not None:
+    if not gateway.enabled() and not force_refresh and _cached_tools is not None:
         if time.time() - _cache_time < CACHE_TTL:
             return _remember_load(_cached_tools)
 
@@ -142,11 +144,11 @@ def load_mcp_tools_sync(force_refresh: bool = False) -> List[BaseTool]:
         # 在异步上下文中（如 FastAPI startup）。线程池里的记录不会回到当前线程。
         import concurrent.futures
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            future = pool.submit(asyncio.run, load_mcp_tools(force_refresh))
+            future = pool.submit(asyncio.run, load_mcp_tools(force_refresh, uid=uid))
             return _remember_load(future.result(timeout=30))
     else:
         # 无运行中的事件循环
-        return _remember_load(asyncio.run(load_mcp_tools(force_refresh)))
+        return _remember_load(asyncio.run(load_mcp_tools(force_refresh, uid=uid)))
 
 
 def invalidate_cache():

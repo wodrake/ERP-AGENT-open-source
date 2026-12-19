@@ -6,7 +6,7 @@ import { ChatMessage, ToolCallInfo, SSEEvent, InterruptData, TodoItem } from "@/
 import { streamChat, resumeChat } from "@/lib/api";
 import { useSSE } from "./useSSE";
 
-const USER_ID = "user-001";
+import { USER_ID } from "@/lib/api";
 const USERNAME = "采购管理员";
 
 export type HarnessPhase = "idle" | "thinking" | "planning" | "executing" | "reviewing" | "done";

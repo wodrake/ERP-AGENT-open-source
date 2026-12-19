@@ -17,7 +17,7 @@ export async function streamChat(
   onChunk: (chunk: string) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  const response = await fetch(`${BASE_URL}/chat/stream`, {
+  const response = await apiFetch(`${BASE_URL}/chat/stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
@@ -44,7 +44,7 @@ export async function resumeChat(
   onChunk: (chunk: string) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${BASE_URL}/chat/${request.thread_id}/resume`,
     {
       method: "POST",
@@ -70,30 +70,38 @@ export async function resumeChat(
 }
 
 export async function getChatState(threadId: string) {
-  const res = await fetch(`${BASE_URL}/chat/${threadId}/state`);
+  const res = await apiFetch(`${BASE_URL}/chat/${threadId}/state`);
   if (!res.ok) throw new Error(`State failed: ${res.status}`);
   return res.json();
 }
 
 // ===== 历史 API =====
-const USER_ID = "user-001";
+export const USER_ID = typeof window === "undefined" ? "user-001" :
+  sessionStorage.getItem("erp.user") || "user-001";
+
+function apiFetch(url: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  const token = sessionStorage.getItem("erp.bearer");
+  if (token) headers.set("Authorization", "Bearer " + token);
+  return fetch(url, { ...init, headers, redirect: "error" });
+}
 
 export async function getConversations(): Promise<Conversation[]> {
-  const res = await fetch(`${BASE_URL}/history?user_id=${USER_ID}`);
+  const res = await apiFetch(`${BASE_URL}/history?user_id=${USER_ID}`);
   if (!res.ok) throw new Error(`History failed: ${res.status}`);
   const data = await res.json();
   return data.conversations ?? [];
 }
 
 export async function getMessages(threadId: string) {
-  const res = await fetch(`${BASE_URL}/history/${threadId}/messages`);
+  const res = await apiFetch(`${BASE_URL}/history/${threadId}/messages`);
   if (!res.ok) throw new Error(`Messages failed: ${res.status}`);
   const data = await res.json();
   return data.messages ?? [];
 }
 
 export async function deleteConversation(threadId: string): Promise<void> {
-  const res = await fetch(`${BASE_URL}/history/${threadId}`, {
+  const res = await apiFetch(`${BASE_URL}/history/${threadId}`, {
     method: "DELETE",
   });
   if (!res.ok) throw new Error(`Delete failed: ${res.status}`);
@@ -101,7 +109,7 @@ export async function deleteConversation(threadId: string): Promise<void> {
 
 // ===== 企业知识库 (RAG) API =====
 export async function getKnowledgeStats(): Promise<KnowledgeStats> {
-  const res = await fetch(`${BASE_URL}/knowledge/stats?user_id=${USER_ID}`);
+  const res = await apiFetch(`${BASE_URL}/knowledge/stats?user_id=${USER_ID}`);
   if (!res.ok) throw new Error(`Stats failed: ${res.status}`);
   return res.json();
 }
@@ -109,7 +117,7 @@ export async function getKnowledgeStats(): Promise<KnowledgeStats> {
 export async function getKnowledgeDocs(category?: string): Promise<KnowledgeDoc[]> {
   const params = new URLSearchParams({ user_id: USER_ID });
   if (category) params.set("category", category);
-  const res = await fetch(`${BASE_URL}/knowledge/docs?${params.toString()}`);
+  const res = await apiFetch(`${BASE_URL}/knowledge/docs?${params.toString()}`);
   if (!res.ok) throw new Error(`List docs failed: ${res.status}`);
   const data = await res.json();
   return data.documents ?? [];
@@ -132,7 +140,7 @@ export async function uploadKnowledgeDoc(
   form.append("description", options.description || "");
   form.append("overwrite", String(Boolean(options.overwrite)));
 
-  const res = await fetch(`${BASE_URL}/knowledge/upload`, {
+  const res = await apiFetch(`${BASE_URL}/knowledge/upload`, {
     method: "POST",
     body: form,
   });
@@ -152,7 +160,7 @@ export async function uploadKnowledgeDoc(
 export async function getKnowledgeChunks(
   docId: string
 ): Promise<{ document: KnowledgeDoc; chunks: KnowledgeChunk[]; total: number }> {
-  const res = await fetch(
+  const res = await apiFetch(
     `${BASE_URL}/knowledge/docs/${docId}/chunks?user_id=${USER_ID}`
   );
   if (!res.ok) throw new Error(`Chunks failed: ${res.status}`);
@@ -160,7 +168,7 @@ export async function getKnowledgeChunks(
 }
 
 export async function deleteKnowledgeDoc(docId: string): Promise<void> {
-  const res = await fetch(
+  const res = await apiFetch(
     `${BASE_URL}/knowledge/docs/${docId}?user_id=${USER_ID}`,
     { method: "DELETE" }
   );
@@ -171,7 +179,7 @@ export async function searchKnowledge(
   query: string,
   options: { top_k?: number; category?: string; doc_id?: string } = {}
 ): Promise<KnowledgeSearchResponse> {
-  const res = await fetch(`${BASE_URL}/knowledge/search`, {
+  const res = await apiFetch(`${BASE_URL}/knowledge/search`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

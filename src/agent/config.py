@@ -30,6 +30,9 @@ def get_llm(*, thinking: bool = True, timeout: float | None = None,
         "max_tokens": max_tokens,
         "max_retries": max_retries,
     }
+    from . import gateway
+    if gateway.enabled():
+        common_kwargs.update(gateway.model_options())
     if timeout is not None:
         common_kwargs["timeout"] = timeout
     if thinking:

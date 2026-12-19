@@ -107,6 +107,8 @@ async def stream_chat_response(
     event('request.lock_wait', duration_ms=(time.perf_counter()-lock_started)*1000)
     lease_acquired = sandbox_manager.acquire_lease(user_id)
     sandbox_token = bind_sandbox(user_id)
+    from ...agent.gateway import session as gateway_session
+    binding = gateway_session.set((user_id, thread_id))
     runtime_tokens = bind_runtime(user_id, agent_loader.store)
 
     try:
@@ -338,7 +340,7 @@ async def stream_chat_response(
                 # AIMessage 纯文本 → token 事件（忽略 RubricMiddleware 注入的内部 HumanMessage）
                 if token_type not in ("ai", "AIMessageChunk"):
                     continue
-                if content and isinstance(content, str) and content.strip():
+                if content and isinstance(content, str):
                     # 首次收到 token 时结束 thinking
                     if not thinking_emitted:
                         yield sse_event("thinking", {"status": "end"})
@@ -380,6 +382,7 @@ async def stream_chat_response(
         yield sse_event("error", {"message": f"服务内部错误: {str(e)[:200]}"})
         yield sse_event("done", {"thread_id": thread_id, "interrupted": False})
     finally:
+        gateway_session.reset(binding)
         reset_runtime(runtime_tokens)
         reset_sandbox(sandbox_token)
         if lease_acquired:
@@ -393,6 +396,16 @@ async def chat_stream(request: ChatRequest):
     await agent_loader.initialize()
 
     thread_id = request.thread_id or agent_loader.generate_thread_id()
+    from ...agent.gateway import enabled
+    if enabled():
+        from ..web_config import get_db
+        from pymongo.errors import DuplicateKeyError
+        try:
+            await get_db().gateway_threads.update_one(
+                {"_id": thread_id, "owner": request.user_id},
+                {"$setOnInsert": {"owner": request.user_id}}, upsert=True)
+        except DuplicateKeyError:
+            raise HTTPException(status_code=403, detail="Thread owner mismatch")
     existing_owner = await agent_loader.get_conversation_user_id(thread_id)
     if existing_owner and existing_owner != request.user_id:
         raise HTTPException(status_code=403, detail="该会话不属于当前用户")

@@ -286,7 +286,9 @@ def create_main_agent(
     from .tools.download_sandbox_file import download_sandbox_file, list_sandbox_files
     from .tools.document_generator import generate_document, generate_table_report
 
-    mcp_tools = load_mcp_tools_sync()
+    from . import gateway
+    mcp_tools = (load_mcp_tools_sync(uid=user_context.user_id)
+                 if gateway.enabled() else load_mcp_tools_sync())
     # 名字像写操作、却没有进入 WRITE_TOOLS 的 MCP 工具，默认拒绝启动。
     enforce_write_tool_coverage([tool.name for tool in mcp_tools])
     from ..mcp_server.persistence import warn_if_memory_fallback_enabled

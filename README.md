@@ -48,6 +48,7 @@
 
 | 日期 | 里程碑 | 核心内容 | 详情 |
 | :--- | :--- | :--- | :--- |
+| **2026-12-19** | **可选接入 AgentGate** | 将用户身份映射到工具权限，同一对话的模型请求共享预算。已验证真实 DeepSeek、FastMCP 和 ERP 后端只读查询 | [接入指南](AGENTGATE.md) |
 | **2026-12-18** | **Docker 沙箱加固修复 & 图表/流式净化** | 兼容新版 Docker 只读容器 tar 上传、补齐 `seccomp`（`faccessat2`/`fchmodat2`/`ioctl`）、修复大图下载 100 KB 截断与容器绑定、提升思考模式输出上限并过滤内部评审流泄漏 | [CHANGELOG](CHANGELOG.md#2026-12-18-7-层-docker-沙箱兼容性修复大图下载与评审流净化) |
 | **2026-11-29** | **企业知识库 RAG & 本机一键启停** | 全栈落地 Agentic Hybrid RAG（MD/TXT/PDF/DOCX + `bge-small-zh-v1.5` + BM25 RRF + 前端抽屉），新增 `start.sh` / `stop.sh` 本机开发一键启停 | [RAG 说明](docs/RAG.md) |
 | **2026-11-18** | **写操作安全闭环（R1）& 工程基线（R4）** | 8 个写工具统一 `WRITE_TOOLS` + `approval_id` 审计幂等；DeepSeek `json_object` 审查修复；新增 `docker compose up`、GitHub Actions CI 与 MIT 协议 | [CHANGELOG](CHANGELOG.md#2026-11-18-写操作安全闭环r1与工程化基线r4) |
@@ -152,6 +153,8 @@ cd frontend && npm install && cd ..
 ```
 
 ### 2. 配置环境变量
+
+默认直连模式按下方示例配置。使用 [AgentGate 模式](AGENTGATE.md) 时，真实模型密钥由网关保管。ERP 服务只配置网关地址、身份映射文件和角色对应的虚拟密钥。个人凭证、身份文件和环境文件均应保存在仓库之外。
 
 ```bash
 cp .env.example .env
@@ -315,6 +318,22 @@ ERP-AGENT-open-source/
 
 ## 🧪 评测与验证
 
+### 真实采购查询与权限验证
+
+启用 [AgentGate](https://github.com/wodrake/AgentGate) 后，服务端校验个人凭证，再按用户角色选择网关虚拟密钥。用户 ID 与 LangGraph 的 `thread_id` 共同生成稳定的 `X-Session-Id`，让同一对话里的多次模型调用累计记账。工具列表按用户加载，实际调用时由网关再次授权。
+
+本次从 FastAPI 聊天入口发起零件查询，DeepAgents 通过网关调用真实 DeepSeek 和 ERP FastMCP。**只读查询返回 3 条记录，回答中的首条名称和编号均与工具结果匹配**（忽略大小写和空白）。未执行采购或库存写入。
+
+| 验证项 | 结果 |
+| --- | --- |
+| 身份与会话隔离 | 缺少个人凭证返回 401，冒用用户身份或读取他人历史返回 403 |
+| 工具授权 | 只读角色可见 `part_search`。直接请求未授权工具返回 403 |
+| 用量与预算 | 3 次模型调用合计 **21,026 Token**，与 Redis 会话记录一致。下调预算后，另一网关实例拒绝同会话追加请求（429） |
+
+按[接入指南](AGENTGATE.md)准备仅允许零件查询的账户后，可运行 [只读复测脚本](tests/live/gateway_readonly.py)。复测会消耗模型额度并产生聊天记录。[完整联调报告](https://github.com/wodrake/AgentGate/blob/main/reports/erp-gateway-verification.md)列出了测试边界和原版也存在的 4 项回归测试失败。
+
+### 本地离线评测
+
 所有核心单元测试均支持**纯本地离线运行**（不消耗付费 API Key，不强依赖 Docker/MongoDB）：
 
 ```bash
@@ -338,6 +357,7 @@ ERP-AGENT-open-source/
 
 | 文档 | 说明 |
 | :--- | :--- |
+| [AGENTGATE.md](AGENTGATE.md) | 身份与角色映射、会话预算、只读联调复测 |
 | [CHANGELOG.md](CHANGELOG.md) | 完整版本更新日志与历次验证指标 |
 | [docs/RAG.md](docs/RAG.md) | 企业知识库 RAG 架构、Embedding 切换与 API 指南 |
 | [docs/LANGFUSE.md](docs/LANGFUSE.md) | Langfuse 元数据级可观测性接入与隐私边界 |

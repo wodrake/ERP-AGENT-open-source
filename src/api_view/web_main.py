@@ -95,9 +95,10 @@ app.add_middleware(
 )
 
 # 注册路由
-app.include_router(chat_router)
-app.include_router(history_router)
-app.include_router(knowledge_router)
+from fastapi import Depends
+from .gateway_auth import check_identity
+for router in (chat_router, history_router, knowledge_router):
+    app.include_router(router, dependencies=[Depends(check_identity)])
 
 # 文件下载目录（图表等生成文件）
 DOWNLOAD_DIR = Path(__file__).resolve().parent.parent / "download"

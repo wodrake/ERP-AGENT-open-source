@@ -1,30 +1,14 @@
 "use client";
 
 import Access from "@/components/Access";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Activity, ArrowDownToLine, ArrowUpFromLine, Boxes, ClipboardList, FileText, LayoutDashboard, MessageSquare, Package, Plus, RefreshCw, Truck, X } from "lucide-react";
-import "./workspace.css";
+import Assistant from "@/components/parts/Assistant";
+import { Entry, LineItems } from "@/components/parts/Forms";
+import { api, errorMessage, number, statuses, today, type Dialog, type Field, type Row } from "@/components/parts/api";
 
-// JSON records follow the PartsERP API and are projected by each view.
-type Row = Record<string, any>;
-type Field = {name:string; label:string; value?:string|number; type?:string; choices?:{value:string|number;label:string}[]; optional?:boolean};
-type Dialog = {title:string; fields:Field[]; lineKind?:string; lines?:Row[]; submit:(x:Row)=>Promise<void>};
-const statuses:Record<string,string>={DRAFT:"草稿",PENDING:"待审批",APPROVED:"已批准",REJECTED:"已驳回",WITHDRAWN:"已退回",CONVERTED:"已转单",CANCELLED:"已取消",READY:"待下单",PLACED:"待供应商确认",CONFIRMED:"待收货",PARTIAL:"部分收货",COMPLETED:"已完成",FROZEN:"待重审",CLOSED:"已关闭"};
 const roleNames:Record<string,string>={warehouse:"仓库管理员",buyer:"采购员",supervisor:"采购主管",sysadmin:"系统管理员"};
 const routes=[["dashboard","工作台",LayoutDashboard],["inventory","库存与补货",Boxes],["parts","物料档案",Package],["suppliers","供应商与报价",Truck],["requisitions","采购申请",ClipboardList],["orders","采购订单",FileText],["sales-issues","销售出库",ArrowUpFromLine]] as const;
-const number=(prefix:string,id:number)=>prefix+"-"+String(id).padStart(5,"0");
-const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Shanghai"}).format(new Date());
-const auth=()=>({Authorization:"Bearer "+(sessionStorage.getItem("erp.bearer")||"")});
-const errorMessage=(e:unknown)=>e instanceof Error?e.message:"操作未完成";
-async function api(path:string,body?:Row,key?:string) {
-  const headers:Record<string,string>=auth();
-  if(body) {headers["Content-Type"]="application/json";headers["Idempotency-Key"]=key||crypto.randomUUID();}
-  const response=await fetch("/erp-api/v1"+path,{cache:"no-store",method:body?"POST":"GET",headers,body:body?JSON.stringify(body):undefined});
-  if(response.status===401)window.dispatchEvent(new Event("erp-invalid"));
-  const data=await response.json().catch(()=>null);
-  if(!response.ok)throw new Error(data?.message||("服务请求失败 ("+response.status+")"));
-  return data;
-}
 
 export default function Page(){return <Access><Workspace/></Access>;}
 function Workspace(){
@@ -176,91 +160,4 @@ function Records({rows}:{rows:any}){
   const labels:Record<string,string>={name:"物料",unitPrice:"单价",leadDays:"交期（天）",quotedOn:"报价日期",action:"操作",actor:"操作人",source:"来源",happened_at:"时间",delta:"变动",before_qty:"原库存",after_qty:"新库存",source_id:"单据",partId:"物料 ID",currentQuantity:"实际库存",confirmedOpenQty:"确认待到货",suggestedQty:"建议量",quantity:"拟购量"};
   if(!Array.isArray(rows)||!rows.length)return <p className="pe-muted">暂无记录</p>;
   return <div className="pe-records">{rows.map((row:Row,i:number)=><div key={i}>{Object.entries(row).filter(([k,v])=>labels[k]&&typeof v!=="object").map(([k,v])=><span key={k}><small>{labels[k]}</small>{String(v)}</span>)}</div>)}</div>;
-}
-function LineItems({lines}:{lines:Row[]}){
-  return <div className="pe-scroll"><table><thead><tr><th>物料</th><th>数量</th><th>单价 / 收货</th></tr></thead><tbody>{lines.map(x=><tr key={x.partId}><td>{x.name} <small>{x.partCode}</small></td><td>{x.quantity} {x.unit}</td><td>{x.unitPrice!==undefined&&"¥ "+x.unitPrice}{x.received!==undefined&&" · 已收 "+x.received}</td></tr>)}</tbody></table></div>;
-}
-function Entry({dialog,parts,close}:{dialog:Dialog;parts:Row[];close:()=>void}){
-  const [lines,setLines]=useState<Row[]>(dialog.lines||[{partId:parts[0]?.id||"",quantity:1,unitPrice:parts[0]?.referencePrice||0}]);
-  const [error,setError]=useState("");const [busy,setBusy]=useState(false);
-  async function submit(event:FormEvent<HTMLFormElement>){
-    event.preventDefault();setBusy(true);setError("");
-    const result:Row=Object.fromEntries(new FormData(event.currentTarget));
-    if("enabled" in result)result.enabled=result.enabled==="true";
-    if(dialog.lineKind)result.lines=lines;
-    try{await dialog.submit(result);close();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}
-  }
-  return <div className="pe-overlay pe-layer3"><section className="pe-modal"><header><h2>{dialog.title}</h2><button aria-label="关闭表单" onClick={close}><X size={20}/></button></header>
-    <form onSubmit={submit}><div className="pe-fields">{dialog.fields.map(x=><label key={x.name}>{x.label}{x.choices?<select name={x.name} defaultValue={x.value||""} required={!x.optional}><option value="">请选择</option>{x.choices.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select>:<input name={x.name} type={x.type==="money"?"number":x.type||"text"} step={x.type==="money"?"0.01":undefined} min={x.type==="number"||x.type==="money"?0:undefined} defaultValue={x.value} required={!x.optional}/>}</label>)}</div>
-    {dialog.lineKind&&<div className="pe-lineedit">{lines.map((line,i)=><div key={i}><select aria-label="物料" value={line.partId} onChange={e=>setLines(rows=>rows.map((r,j)=>j===i?{...r,partId:+e.target.value,unitPrice:parts.find(p=>p.id===+e.target.value)?.referencePrice||0}:r))}><option value="">选择物料</option>{parts.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><input aria-label="数量" type="number" min={1} required value={line.quantity} onChange={e=>setLines(rows=>rows.map((r,j)=>j===i?{...r,quantity:e.target.value}:r))}/>{dialog.lineKind==="price"&&<input aria-label="含税单价" type="number" min={0} step="0.01" required value={line.unitPrice} onChange={e=>setLines(rows=>rows.map((r,j)=>j===i?{...r,unitPrice:e.target.value}:r))}/>}<button type="button" aria-label="删除明细" onClick={()=>setLines(rows=>rows.filter((_,j)=>j!==i))}><X size={15}/></button></div>)}<button type="button" onClick={()=>setLines(rows=>[...rows,{partId:"",quantity:1,unitPrice:0}])}>添加明细</button></div>}
-    {error&&<p className="pe-notice">{error}</p>}<div className="pe-modal-actions"><button type="button" onClick={close}>取消</button><button disabled={busy} className="pe-primary">{busy?"提交中…":"确认"}</button></div></form>
-    </section></div>;
-}
-async function streamMessage(thread:string,message:string,onToken:(text:string)=>void){
-  const res=await fetch("/api/chat/stream",{method:"POST",headers:{...auth(),"Content-Type":"application/json"},body:JSON.stringify({thread_id:thread,user_id:sessionStorage.getItem("erp.user"),message})});
-  if(!res.ok||!res.body)throw new Error("助手服务暂不可用");
-  const reader=res.body.getReader(),decoder=new TextDecoder();
-  let buffer="", answer="";
-  while(true){
-    const packet=await reader.read();if(packet.done)break;
-    buffer+=decoder.decode(packet.value,{stream:true});
-    const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()||"";
-    for(const frame of frames){
-      const raw=frame.split("\n").find(x=>x.startsWith("data:"));if(!raw)continue;
-      const event=JSON.parse(raw.slice(5));
-      if(frame.startsWith("event: error")||frame.startsWith("event: interrupt"))throw new Error("助手请求未完成");
-      if(frame.startsWith("event: token")){answer+=event.content||"";onToken(answer);}
-    }
-  }
-  return answer;
-}
-function Assistant({profile,parts,close,refresh}:{profile?:Row;parts:Row[];close:()=>void;refresh:()=>Promise<void>}){
-  const [thread]=useState(()=>crypto.randomUUID().replaceAll("-",""));
-  const [messages,setMessages]=useState<{role:string;text:string}[]>([]);
-  const [prompt,setPrompt]=useState("");const [busy,setBusy]=useState(false);const [live,setLive]=useState("");
-  const [notice,setNotice]=useState("");const [card,setCard]=useState<Row>(); const [preview,setPreview]=useState<Row>();
-  const [dialog,setDialog]=useState<Dialog>();
-  async function chat(e:FormEvent){
-    e.preventDefault();const input=prompt.trim();if(!input||busy)return;
-    setPrompt("");setMessages(m=>[...m,{role:"user",text:input}]);setBusy(true);setNotice("");setLive("");setCard(undefined);setPreview(undefined);
-    try{
-      const instruction='你正在 PartsERP 中工作。数据只能通过只读工具查询，禁止自行执行写操作。若用户明确要求生成采购申请卡片，先查物料和补货数据，回答末尾另起一行输出 PARTS_ACTION {"action":"SUBMIT_PR","lines":[{"partId":数字,"quantity":数字}],"reason":"原因"}。若用户明确提供 PR 数字编号并要求比价，输出 PARTS_ACTION {"action":"COMPARE_PR","prId":数字}。其它情况不要输出动作。\n用户问题：';
-      const answer=await streamMessage(thread,instruction+input,v=>setLive(v.replace(/PARTS_ACTION[\s\S]*/,"")));
-      setMessages(m=>[...m,{role:"assistant",text:answer.replace(/PARTS_ACTION[\s\S]*/,"").trim()}]);
-      const raw=answer.match(/(?:^|\n)PARTS_ACTION (\{[^\n]+\})\s*$/);
-      if(raw){
-        const command=JSON.parse(raw[1]);
-        if(command.action==="SUBMIT_PR"&&profile?.role==="warehouse"&&Array.isArray(command.lines)&&command.lines.length&&command.lines.every((x:Row)=>parts.some(p=>p.id===x.partId)&&Number.isSafeInteger(x.quantity)&&x.quantity>0)){setCard(command);}
-        if(command.action==="COMPARE_PR"&&profile?.role==="buyer"&&Number.isSafeInteger(command.prId)){
-          const prs:Row[]=await api("/requisitions"), pr=prs.find(x=>x.id===command.prId);
-          if(pr?.status==="APPROVED")setCard({...command,pr,choices:await api("/requisitions/"+pr.id+"/comparison")});
-          else setNotice("申请未批准或不可转单。");
-        }
-      }
-    }catch(e){setNotice(errorMessage(e));}finally{setBusy(false);setLive("");}
-  }
-  function edit(selection?:Row){
-    if(!card)return;
-    const pr=card.pr;
-    const key=crypto.randomUUID();
-    setDialog({title:pr?"确认前编辑订单":"确认前编辑申请",lineKind:"price",
-      lines:pr?selection?.lines:card.lines.map((x:Row)=>({...x,unitPrice:parts.find(p=>p.id===x.partId)?.referencePrice||0})),
-      fields:pr?[{name:"deliveryDate",label:"成交交期",type:"date",value:selection?.deliveryDate}]:[
-        {name:"reason",label:"需求原因",value:card.reason||"库存补货"},{name:"dueDate",label:"期望到货日",type:"date",value:today()}],
-      submit:async x=>{
-        const payload=pr?{...x,prId:pr.id,version:pr.version,supplierId:selection?.supplierId}:x;
-        const result=await api("/previews",{action:pr?"CREATE_PO":"SUBMIT_PR",payload},key);
-        setPreview({...result,confirmation:crypto.randomUUID()});setNotice("");
-      }});
-  }
-  return <aside className="pe-assistant"><header><div><MessageSquare size={18}/><h2>采购助手</h2></div><button aria-label="关闭助手" onClick={close}><X size={20}/></button></header>
-    <div className="pe-chat">
-      {!messages.length&&<div className="pe-hello"><Package size={24}/><h3>今天要处理什么？</h3><button onClick={()=>setPrompt("列出需要补货的物料，解释建议数量")}>检查补货建议</button><button onClick={()=>setPrompt(profile?.role==="buyer"?"为 PR 申请编号 ":"查一下刹车片并生成采购申请卡片")}>{profile?.role==="buyer"?"为申请比价":"生成采购申请"}</button></div>}
-      {messages.map((x,i)=><div className={"pe-message "+x.role} key={i}>{x.text}</div>)}{busy&&<div className="pe-message assistant">{live||"正在查询…"}</div>}
-      {card&&<div className="pe-preview">{card.pr?<>{card.choices.map((x:Row)=><div className="pe-summary" key={x.supplierId}><span>{x.supplierName} · {x.missing.length?"缺报价":`¥ ${x.total} · ${x.deliveryDate}`}</span>{!x.missing.length&&<button onClick={()=>edit(x)}>编辑方案</button>}</div>)}</>:<button onClick={()=>edit()}>编辑申请方案</button>}</div>}
-      {preview&&<div className="pe-preview"><h3>待确认</h3><p>{preview.summary.reason||preview.summary.supplierName} · ¥ {preview.summary.total}</p><LineItems lines={preview.summary.lines}/><div className="pe-modal-actions"><button onClick={()=>setPreview(undefined)}>拒绝</button><button disabled={busy} className="pe-primary" onClick={async()=>{setBusy(true);try{const r=await api("/previews/"+preview.id+"/confirm",{},preview.confirmation);setNotice("已创建 "+number(r.prId?"PO":"PR",r.id));setPreview(undefined);setCard(undefined);await refresh();}catch(e){setNotice(errorMessage(e));}finally{setBusy(false);}}}>确认提交</button></div></div>}
-      {notice&&<p className="pe-notice">{notice}</p>}
-    </div><form className="pe-compose" onSubmit={chat}><input aria-label="采购问题" value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="询问物料、补货或采购申请…"/><button className="pe-primary" disabled={busy||!prompt.trim()}>发送</button></form>
-    {dialog&&<Entry dialog={dialog} parts={parts} close={()=>setDialog(undefined)}/>}
-  </aside>;
 }

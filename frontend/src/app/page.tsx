@@ -10,9 +10,49 @@ import { getMessages } from "@/lib/api";
 import { ChatMessage } from "@/lib/types";
 
 import Access from "@/components/Access";
+import PartsAssistant from "@/components/parts/Assistant";
+import { api, errorMessage, type Row } from "@/components/parts/api";
+
+const partsEnabled = process.env.NEXT_PUBLIC_PARTS_ERP_ENABLED === "1";
 
 export default function Home() {
-  return <Access><Workspace /></Access>;
+  return <Access>{partsEnabled ? <ChatHome /> : <Workspace />}</Access>;
+}
+
+function ChatHome() {
+  const [view,setView]=useState<"parts"|"general">();
+  useEffect(()=>{
+    setView(new URLSearchParams(window.location.search).get("view")==="general"?"general":"parts");
+  },[]);
+  if(!view)return null;
+  if(view==="general")return <Workspace />;
+  return <PartsChatPage />;
+}
+
+function PartsChatPage() {
+  const [profile,setProfile]=useState<Row>();
+  const [parts,setParts]=useState<Row[]>([]);
+  const [error,setError]=useState("");
+  const refresh=useCallback(async ()=>{
+    try {
+      const current=await api("/profile");
+      const catalog=current.role==="sysadmin"?[]:await api("/parts");
+      setProfile(current);setParts(catalog);setError("");
+    }catch(e){setError(errorMessage(e));}
+  },[]);
+  useEffect(()=>{void refresh();},[refresh]);
+  return <main className="pe-standalone pe-shell">
+    <header className="pe-top">
+      <span>PartsERP 智能采购助手</span>
+      <nav aria-label="助手入口">
+        <a href="/parts-erp">采购工作台</a>
+        <a href="/?view=general">通用助手与知识库</a>
+      </nav>
+    </header>
+    {error&&<div className="pe-notice" role="alert">{error}<button onClick={()=>void refresh()}>重试</button></div>}
+    {profile&&profile.role!=="sysadmin"&&<PartsAssistant key={profile.user} profile={profile} parts={parts} refresh={refresh}/>}
+    {profile?.role==="sysadmin"&&<div className="pe-notice">请使用仓管、采购员或主管账号处理采购业务。</div>}
+  </main>;
 }
 
 function Workspace() {
@@ -104,6 +144,7 @@ function Workspace() {
         onSupplement={handleSupplement}
         onResume={handleResume}
       />
+      {partsEnabled&&<a href="/" className="fixed right-4 top-2 z-30 rounded bg-white px-3 py-1 text-xs text-teal-700 shadow-sm">返回采购助手</a>}
       <KnowledgeDrawer open={kbOpen} onClose={() => setKbOpen(false)} />
     </div>
   );

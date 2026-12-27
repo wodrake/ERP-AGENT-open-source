@@ -7,3 +7,14 @@
 .pe-assistant{position:fixed;right:0;top:0;bottom:0;width:min(455px,100vw);background:#f7fafb;box-shadow:-9px 0 40px #152b3c29;z-index:48;display:flex;flex-direction:column;border-left:1px solid #dce7ed}.pe-assistant header{padding:16px;background:white;border-bottom:1px solid #dce7ed;margin:0}.pe-assistant header>div{display:flex;align-items:center;gap:10px;color:#156e64}.pe-chat{flex:1;overflow:auto;padding:15px}.pe-message,.pe-preview{background:#fff;border:1px solid #deebef;border-radius:12px;padding:12px;margin-bottom:12px}.pe-message{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}.pe-message.user{margin-left:22px;background:#dcefe9}.pe-hello{display:grid;gap:9px;padding:15px;color:#1d5550}.pe-hello h3{font-size:18px;font-weight:700}.pe-compose{display:flex;gap:8px;padding:12px;background:#fff;border-top:1px solid #dce7ed}.pe-compose input{flex:1}
 @media(max-width:800px){.pe-shell{grid-template-columns:150px minmax(0,1fr)}.pe-nav{padding:18px 7px}.pe-brand{font-size:17px;padding-bottom:17px}.pe-body,.pe-top{padding-left:14px;padding-right:14px}.pe-metrics{grid-template-columns:repeat(2,1fr)}.pe-hero{padding:18px}.pe-hero h2{font-size:20px}}
 @media(max-width:540px){.pe-shell{display:block}.pe-nav{position:static;height:auto;min-height:0}.pe-nav nav{display:flex;overflow:auto}.pe-navfoot{display:none}.pe-fields{grid-template-columns:1fr}.pe-lineedit input{width:62px}}
+.pe-approval-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #deebef}
+.pe-approval-row small{color:#526d80}
+.pe-approval-note{display:grid;gap:6px;margin-top:12px}
+
+.pe-standalone.pe-shell{display:flex;flex-direction:column;min-height:100dvh;height:100dvh}
+.pe-standalone .pe-top{flex-shrink:0;gap:8px}
+.pe-standalone .pe-top nav{display:flex;gap:8px;align-items:center}
+.pe-standalone .pe-top a{color:#0d7469}
+.pe-standalone .pe-assistant-full{position:relative;inset:auto;width:min(860px,100%);margin:0 auto;flex:1;min-height:0;box-shadow:none;border-left:1px solid #dce7ed;border-right:1px solid #dce7ed}
+.pe-standalone .pe-chat{padding:20px}
+@media(max-width:540px){.pe-standalone .pe-top{font-size:12px}.pe-standalone .pe-chat{padding:12px}}

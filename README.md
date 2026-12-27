@@ -44,16 +44,11 @@
 
 ---
 
-## PartsERP 采购工作台
-
-安装 PartsERP 后，可以在本项目的 `/parts-erp` 页面使用单仓库存、采购申请、审批、采购订单和内嵌助手。助手通过 AgentGate 调用只读 MCP 工具，并可生成采购申请或订单卡片。用户确认后由 PartsERP 按当前登录身份和业务状态执行。
-
-FastMCP 设置 `ERP_SOURCE=parts`，并将 `ERP_BASE_URL` 指向 PartsERP 的 `/internal/parts`。配置两端一致的 `PARTS_TOOL_SECRET`，FastAPI 使用 AgentGate 托管登录，Next.js 设置 `PARTS_ERP_ORIGIN`。完整启动配置、岗位、截图和联调步骤见 [PartsERP](https://github.com/wodrake/PartsERP)。
-
 ## 📢 近期更新（What's New）
 
 | 日期 | 里程碑 | 核心内容 | 详情 |
 | :--- | :--- | :--- | :--- |
+| **2026-12-27** | **接入 PartsERP 采购工作台** | 共用 AgentGate 登录态，MCP 只读查询，人工确认后提交采购单据 | [接入说明与联调](#partserp-采购工作台) |
 | **2026-12-19** | **托管鉴权与连接复用** | 96 并发下网关身份查询 P99 降低 34.4%，真实 ERP 联调验证撤权与吊销后的首个请求 | [压测与联调](#动态鉴权性能与联调) |
 | **2026-12-19** | **采购助手登录与动态授权** | 支持个人凭证登录、会话内刷新工具权限和吊销后自动退出。已通过真实模型只读查询验证 | [配置与实测](#agentgate-托管登录) |
 | **2026-12-19** | **可选接入 AgentGate** | 将用户身份映射到工具权限，同一对话的模型请求共享预算。已验证真实 DeepSeek、FastMCP 和 ERP 后端只读查询 | [接入指南](AGENTGATE.md) |
@@ -68,6 +63,13 @@ FastMCP 设置 `ERP_SOURCE=parts`，并将 `ERP_BASE_URL` 指向 PartsERP 的 `/
 > 📜 **想查看每一版的详细改动、实测指标与边界说明？** 请跳转完整更新日志 👉 **[CHANGELOG.md](CHANGELOG.md)**
 
 ---
+
+### PartsERP 采购工作台
+
+- **接入方式**。在 `/parts-erp` 查看库存、采购申请、订单和内嵌助手。Next.js 用 `PARTS_ERP_ORIGIN` 将业务请求转给 Java ERP。FastMCP 设置 `ERP_SOURCE=parts`，将 `ERP_BASE_URL` 指向 PartsERP 的 `/internal/parts`，两端通过环境变量配置相同的 `PARTS_TOOL_SECRET`。[完整启动步骤](https://github.com/wodrake/PartsERP#用-docker-compose-本地运行)
+- **登录**。FastAPI 通过 `AG_MANAGED=1` 和 `AG_URL` 接入 AgentGate 托管登录。员工用用户 ID 和个人凭证登录一次，工作台和助手共用临时会话。PartsERP 按当前身份校验审批、建单和收货权限。
+- **工具调用**。助手经 AgentGate 调用物料、库存和补货建议等只读 MCP 工具。在对话中提出采购申请或订单方案后，用户确认卡片，由浏览器携当前会话请求 PartsERP。ERP 重新验证岗位、单据状态和批准额度。主管审批、对外下单、收货由相应人员办理。
+- **真实联调**。Chrome 验证了登录、助手生成申请卡片、编辑和确认提交。DeepSeek 经 AgentGate 和 FastMCP 查到了 MySQL 新建物料，回答中的名称和编码与工具返回一致。独立 Docker Compose 环境也复跑了采购审批、70 件分两批收货、并发出库和凭证吊销。吊销后的首条 Java 和 MCP 请求均返回 401。外部下单与供货使用演示登记。[截图与联调报告](https://github.com/wodrake/PartsERP/blob/main/docs/VERIFICATION.md)
 
 ## 🏗️ 系统架构
 

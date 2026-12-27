@@ -44,6 +44,12 @@
 
 ---
 
+## PartsERP 采购工作台
+
+安装 PartsERP 后，可以在本项目的 `/parts-erp` 页面使用单仓库存、采购申请、审批、采购订单和内嵌助手。助手通过 AgentGate 调用只读 MCP 工具，并可生成采购申请或订单卡片。用户确认后由 PartsERP 按当前登录身份和业务状态执行。
+
+FastMCP 设置 `ERP_SOURCE=parts`，并将 `ERP_BASE_URL` 指向 PartsERP 的 `/internal/parts`。配置两端一致的 `PARTS_TOOL_SECRET`，FastAPI 使用 AgentGate 托管登录，Next.js 设置 `PARTS_ERP_ORIGIN`。完整启动配置、岗位、截图和联调步骤见 [PartsERP](https://github.com/wodrake/PartsERP)。
+
 ## 📢 近期更新（What's New）
 
 | 日期 | 里程碑 | 核心内容 | 详情 |

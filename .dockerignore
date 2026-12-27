@@ -6,8 +6,7 @@ venv
 **/.pytest_cache
 frontend/node_modules
 frontend/.next
-**/.env
-!**/.env.example
+**/.env*
 *.log
 evals/business/results
 .cursor

@@ -24,10 +24,14 @@ mcp = FastMCP(
 )
 
 # 注册所有工具
-register_supplier_tools(mcp)
-register_parts_tools(mcp)
-register_order_tools(mcp)
-register_inventory_tools(mcp)
+if os.environ.get("ERP_SOURCE") == "parts":
+    from src.mcp_server.parts_mode import register_parts_mode
+    register_parts_mode(mcp)
+else:
+    register_supplier_tools(mcp)
+    register_parts_tools(mcp)
+    register_order_tools(mcp)
+    register_inventory_tools(mcp)
 
 
 @mcp.custom_route("/health", methods=["GET"])

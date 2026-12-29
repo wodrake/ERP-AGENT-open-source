@@ -74,7 +74,7 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
   }
 
   async function fetchInbox() {
-    if(profile?.role!=="supervisor"){
+    if(!profile?.permissions?.includes("approve")){
       setNotice("待审批列表仅采购主管可查看。你可以在自己的提交回执里查询进度。");
       return;
     }
@@ -111,8 +111,8 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
       if(raw){
         const command=JSON.parse(raw[1]);
         if(command.action==="LIST_PENDING_APPROVALS")await fetchInbox();
-        if(command.action==="SUBMIT_PR"&&profile?.role==="warehouse"&&Array.isArray(command.lines)&&command.lines.length&&command.lines.every((x:Row)=>parts.some(p=>p.id===x.partId)&&Number.isSafeInteger(x.quantity)&&x.quantity>0)){setCard(command);}
-        if(command.action==="COMPARE_PR"&&profile?.role==="buyer"&&Number.isSafeInteger(command.prId)){
+        if(command.action==="SUBMIT_PR"&&profile?.permissions?.includes("request")&&Array.isArray(command.lines)&&command.lines.length&&command.lines.every((x:Row)=>parts.some(p=>p.id===x.partId)&&Number.isSafeInteger(x.quantity)&&x.quantity>0)){setCard(command);}
+        if(command.action==="COMPARE_PR"&&profile?.permissions?.includes("order")&&Number.isSafeInteger(command.prId)){
           const prs:Row[]=await api("/requisitions"), pr=prs.find(x=>x.id===command.prId);
           if(pr?.status==="APPROVED")setCard({...command,pr,choices:await api("/requisitions/"+pr.id+"/comparison")});
           else setNotice("申请未批准或不可转单。");
@@ -136,9 +136,9 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
   }
   return <aside className={"pe-assistant"+(close?"":" pe-assistant-full")}><header><div><MessageSquare size={18}/><h2>采购助手</h2></div>{close&&<button aria-label="关闭助手" onClick={close}><X size={20}/></button>}</header>
     <div className="pe-chat">
-      {!messages.length&&<div className="pe-hello"><Package size={24}/><h3>今天要处理什么？</h3><button onClick={()=>setPrompt("列出需要补货的物料，解释建议数量")}>检查补货建议</button><button onClick={()=>setPrompt(profile?.role==="supervisor"?"我现在有哪些需要批准的 PR？":profile?.role==="buyer"?"为 PR 申请编号 ":"查一下刹车片并生成采购申请卡片")}>{profile?.role==="supervisor"?"查看待审批申请":profile?.role==="buyer"?"为申请比价":"生成采购申请"}</button></div>}
+      {!messages.length&&<div className="pe-hello"><Package size={24}/><h3>今天要处理什么？</h3><button onClick={()=>setPrompt("列出需要补货的物料，解释建议数量")}>检查补货建议</button><button onClick={()=>setPrompt(profile?.permissions?.includes("approve")?"我现在有哪些需要批准的 PR？":profile?.permissions?.includes("order")?"为 PR 申请编号 ":"查一下刹车片并生成采购申请卡片")}>{profile?.permissions?.includes("approve")?"查看待审批申请":profile?.permissions?.includes("order")?"为申请比价":"生成采购申请"}</button></div>}
       {messages.map((x,i)=><div className={"pe-message "+x.role} key={i}>{x.text}</div>)}{busy&&<div className="pe-message assistant">{live||"正在查询…"}</div>}
-      {profile?.role==="supervisor"&&inbox&&<section className="pe-preview" aria-label="待审批采购申请">
+      {profile?.permissions?.includes("approve")&&inbox&&<section className="pe-preview" aria-label="待审批采购申请">
         <h3>待审批采购申请</h3>
         {!inbox.length&&<p className="pe-muted">当前没有待审批的采购申请。</p>}
         {inbox.map(pr=><div className="pe-approval-row" key={pr.id}>
@@ -146,7 +146,7 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
           <button disabled={busy} onClick={()=>{setReview({row:pr,key:crypto.randomUUID()});setOpinion("");setNotice("");}}>审核 {number("PR",pr.id)}</button>
         </div>)}
       </section>}
-      {profile?.role==="supervisor"&&review&&<form className="pe-preview" aria-label="采购审批确认" onSubmit={approve}>
+      {profile?.permissions?.includes("approve")&&review&&<form className="pe-preview" aria-label="采购审批确认" onSubmit={approve}>
         <h3>批准 {number("PR",review.row.id)}</h3>
         <p>{review.row.reason}</p>
         <p>申请人 {review.row.owner} · 申请预算 ¥ {review.row.total}</p>

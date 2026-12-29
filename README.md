@@ -48,7 +48,9 @@
 
 | 日期 | 里程碑 | 核心内容 | 详情 |
 | :--- | :--- | :--- | :--- |
+| **2026-12-29** | **统一登录与业务权限管理** | 工作台和助手共用 HttpOnly 会话，新增岗位权限配置页。FastMCP 按请求传递一次性委托，Chrome 实测跨标签退出和真实模型采购审批通过 | [联调报告](https://github.com/wodrake/PartsERP/blob/main/docs/IDENTITY_E2E.md) |
 | **2026-12-27** | **聊天内提交、跟进和批准 PR** | 独立聊天和工作台侧栏共享回执、主管待办与审批流程 | [跨页面实测](#partserp-聊天审批与跨页面联调) |
+| **2026-12-29** | **统一登录与业务权限管理** | 工作台和助手共用 HttpOnly 会话，新增岗位权限配置页。FastMCP 按请求传递一次性委托，Chrome 实测跨标签退出和真实模型采购审批通过 | [联调报告](https://github.com/wodrake/PartsERP/blob/main/docs/IDENTITY_E2E.md) |
 | **2026-12-27** | **接入 PartsERP 采购工作台** | 共用 AgentGate 登录态，MCP 只读查询，人工确认后提交采购单据 | [接入说明与联调](#partserp-采购工作台) |
 | **2026-12-19** | **托管鉴权与连接复用** | 96 并发下网关身份查询 P99 降低 34.4%，真实 ERP 联调验证撤权与吊销后的首个请求 | [压测与联调](#动态鉴权性能与联调) |
 | **2026-12-19** | **采购助手登录与动态授权** | 支持个人凭证登录、会话内刷新工具权限和吊销后自动退出。已通过真实模型只读查询验证 | [配置与实测](#agentgate-托管登录) |
@@ -73,8 +75,8 @@
 
 ### PartsERP 采购工作台
 
-- **接入方式**。在 `/parts-erp` 查看库存、采购申请、订单和内嵌助手。Next.js 用 `PARTS_ERP_ORIGIN` 将业务请求转给 Java ERP。FastMCP 设置 `ERP_SOURCE=parts`，将 `ERP_BASE_URL` 指向 PartsERP 的 `/internal/parts`，两端通过环境变量配置相同的 `PARTS_TOOL_SECRET`。[完整启动步骤](https://github.com/wodrake/PartsERP#用-docker-compose-本地运行)
-- **登录**。FastAPI 通过 `AG_MANAGED=1` 和 `AG_URL` 接入 AgentGate 托管登录。员工用用户 ID 和个人凭证登录一次，工作台和助手共用临时会话。PartsERP 按当前身份校验审批、建单和收货权限。
+- **接入方式**。在 `/parts-erp` 查看库存、采购申请、订单和内嵌助手。Next.js 用 `PARTS_ERP_ORIGIN` 将业务请求转给 Java ERP。FastMCP 设置 `ERP_SOURCE=parts`，将 `ERP_BASE_URL` 指向 PartsERP 的 `/internal/parts`，两端配置相同的 `PARTS_TOOL_SECRET`，并在网关启用 `AG_PARTS_SERVER=parts`。FastMCP 还需通过请求元数据接收网关签发的一次性委托，服务凭证单独不能查询。[完整启动步骤](https://github.com/wodrake/PartsERP#用-docker-compose-本地运行)
+- **登录**。Next.js 设置服务端 `IAM_ORIGIN` 指向 AgentGate，浏览器通过同源 `/identity/login`、`/identity/me`、`/identity/logout` 登录、查身份和退出。FastAPI 保留 `AG_MANAGED=1` 和 `AG_URL`，负责校验聊天请求。员工用用户 ID 和个人凭证登录一次，工作台和助手共用临时会话。PartsERP 按当前身份校验审批、建单和收货权限。
 - **工具调用**。助手经 AgentGate 调用物料、库存和补货建议等只读 MCP 工具。在对话中提出采购申请或订单方案后，用户确认卡片，由浏览器携当前会话请求 PartsERP。ERP 重新验证岗位、单据状态和批准额度。主管审批、对外下单、收货由相应人员办理。
 - **真实联调**。Chrome 验证了登录、助手生成申请卡片、编辑和确认提交。DeepSeek 经 AgentGate 和 FastMCP 查到了 MySQL 新建物料，回答中的名称和编码与工具返回一致。独立 Docker Compose 环境也复跑了采购审批、70 件分两批收货、并发出库和凭证吊销。吊销后的首条 Java 和 MCP 请求均返回 401。外部下单与供货使用演示登记。[截图与联调报告](https://github.com/wodrake/PartsERP/blob/main/docs/VERIFICATION.md)
 
@@ -250,7 +252,7 @@ RAG_EMBEDDING_MODEL=BAAI/bge-small-zh-v1.5
 
 - **后端**设置 `AG_MANAGED=1` 与 `AG_URL`（网关根地址，本机联调示例为 `http://127.0.0.1:18080`）。确保网关已连接 PostgreSQL、模型和 MCP 服务。
 - **前端**构建时将 `INTERNAL_API_ORIGIN` 指向 FastAPI，本机示例为 `http://127.0.0.1:8000`。浏览器通过同源 `/api` 访问后端。管理令牌和模型密钥均不下发到前端。
-- **登录后**可在左下角查看角色、工具或退出。用户 ID 和个人凭证用于换取最长 8 小时的会话，且不会超过凭证有效期。当前标签页的 `sessionStorage` 保存会话和用户信息，不保存个人凭证。
+- **登录后**可在左下角查看角色、工具或退出。用户 ID 和个人凭证用于换取最长 8 小时的会话，且不会超过凭证有效期。会话由同站 HttpOnly Cookie 保存。标签页只保留用户信息和不能单独鉴权的会话绑定值。HTTPS 反向代理部署请设置服务端 `ERP_PUBLIC_ORIGIN` 为完整 HTTPS 来源，不带路径或末尾斜杠；本机 HTTP 仅用于开发。未配置 `IAM_ORIGIN` 时保留独立助手的 FastAPI 登录适配。
 - **在线改权**后，页面每 5 秒刷新身份信息。后端在后续请求中检查会话、会话所属用户及工具变化，按需重新绑定 Agent。网关在实际调用时再次校验，不依赖页面刷新。
 
 ### 真实联调结果

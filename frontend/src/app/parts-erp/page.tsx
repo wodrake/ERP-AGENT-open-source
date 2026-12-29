@@ -3,6 +3,7 @@
 import Access from "@/components/Access";
 import { useEffect, useState, type ReactNode } from "react";
 import { Activity, ArrowDownToLine, ArrowUpFromLine, Boxes, ClipboardList, FileText, LayoutDashboard, MessageSquare, Package, Plus, RefreshCw, Truck, X } from "lucide-react";
+import Permissions from "@/components/parts/Permissions";
 import Assistant from "@/components/parts/Assistant";
 import { Entry, LineItems } from "@/components/parts/Forms";
 import { api, errorMessage, number, statuses, today, type Dialog, type Field, type Row } from "@/components/parts/api";
@@ -22,21 +23,36 @@ function Workspace(){
   const [search,setSearch]=useState("");
   const [loading,setLoading]=useState(false);
   const role=profile?.role;
-  const buyer=role==="buyer", warehouse=role==="warehouse", supervisor=role==="supervisor";
+  const can=(key:string)=>!!profile?.permissions?.includes(key);
+  const buyer=can("order"), warehouse=can("request"), supervisor=can("approve");
   async function refresh() {
     setLoading(true);
     try {
-      const p=await api("/profile");setProfile(p);
+      const p=await api("/profile");
+      if(profile && JSON.stringify(p)!==JSON.stringify(profile)){location.reload();return;}
+      setProfile(p);
       if(p.role==="sysadmin")return;
-      const names=["dashboard","inventory","parts","requisitions","orders",
-        ...(p.role==="warehouse"?["sales-issues"]:["suppliers","quotes"])];
+      const names=["dashboard","requisitions","orders",...p.permissions.filter((x:string)=>["catalog","inventory","issue","quotes"].includes(x))
+        .flatMap((x:string)=>x==="catalog"?["parts"]:x==="issue"?["sales-issues"]:x==="quotes"?["suppliers","quotes"]:["inventory"])];
       const result=await Promise.all(names.map(async name=>[name,await api("/"+name)]));
       setData(Object.fromEntries(result));
     }catch(e){setNotice(errorMessage(e));}
     finally{setLoading(false);}
   }
   useEffect(()=>{void refresh();},[]);
-  function open(name:string) {setTab(name);setSelected(undefined);setSearch("");setNotice("");}
+  useEffect(()=>{
+    if(!profile)return;
+    const sync=async()=>{
+      try{
+        const p=await api("/profile");
+        if(JSON.stringify(p)!==JSON.stringify(profile))location.reload();
+      }catch{/* API handles expired sessions */}
+    };
+    window.addEventListener("focus",sync);
+    const timer=setInterval(sync,15000);
+    return ()=>{window.removeEventListener("focus",sync);clearInterval(timer)};
+  },[profile]);
+  function open(name:string) {if(name==="inventory"&&!can("inventory")){setNotice("当前岗位没有库存查询权限");return;}setTab(name);setSelected(undefined);setSearch("");setNotice("");}
   const parts:Row[]=data.parts||[];
   const suppliers:Row[]=data.suppliers||[];
   const chosen=selected && (data[tab]||[]).find((x:Row)=>x.id===selected.id);
@@ -82,8 +98,8 @@ function Workspace(){
   function badge(status:string){return <span className={"pe-status "+status.toLowerCase()}>{statuses[status]||status}</span>;}
   function rowActions(row:Row):ReactNode{
     if(tab==="inventory") return <><button onClick={()=>details("库存流水","/inventory/"+row.id+"/ledger")}>流水</button>{warehouse&&row.suggestedQty>0&&<button onClick={()=>prForm(undefined,{...row.partDetail,suggestedQty:row.suggestedQty})}>申请补货</button>}</>;
-    if(tab==="parts") return warehouse&&<button onClick={()=>createPart(row)}>编辑</button>;
-    if(tab==="suppliers")return <>{buyer&&<button onClick={()=>createSupplier(row)}>编辑</button>}{buyer&&<button onClick={()=>fields("录入最新报价","/suppliers/"+row.id+"/quotes",[{name:"partId",label:"物料",choices:parts.map(p=>({value:p.id,label:p.name}))},f("unitPrice","含税单价",undefined,"money"),f("leadDays","交货天数",3,"number"),f("quotedOn","报价日期",today(),"date")])}>录入报价</button>}<button onClick={()=>setInspect({title:"当前报价",data:(data.quotes||[]).filter((q:Row)=>q.supplierId===row.id).map((q:Row)=>({...q,name:parts.find(p=>p.id===q.partId)?.name}))})}>报价</button></>;
+    if(tab==="parts") return can("parts.edit")&&<button onClick={()=>createPart(row)}>编辑</button>;
+    if(tab==="suppliers")return <>{can("quotes.edit")&&<button onClick={()=>createSupplier(row)}>编辑</button>}{can("quotes.edit")&&<button onClick={()=>fields("录入最新报价","/suppliers/"+row.id+"/quotes",[{name:"partId",label:"物料",choices:parts.map(p=>({value:p.id,label:p.name}))},f("unitPrice","含税单价",undefined,"money"),f("leadDays","交货天数",3,"number"),f("quotedOn","报价日期",today(),"date")])}>录入报价</button>}<button onClick={()=>setInspect({title:"当前报价",data:(data.quotes||[]).filter((q:Row)=>q.supplierId===row.id).map((q:Row)=>({...q,name:parts.find(p=>p.id===q.partId)?.name}))})}>报价</button></>;
     return <button onClick={()=>setSelected(row)}>详情</button>;
   }
   function detailActions(row:Row) {
@@ -106,12 +122,13 @@ function Workspace(){
       }}>下单复核</button>{row.recheck&&<button onClick={()=>quick("登记已对外下单",url+"/place",row,[f("reference","供应商订单参考号")])}>登记下单</button>}
       <button onClick={()=>quick("退回重审",url+"/return-for-approval",row,[f("note","重审原因")])}>超限重审</button></>}
       {buyer&&row.status==="PLACED"&&<button className="pe-primary" onClick={()=>quick("登记供应商确认",url+"/supplier-confirm",row,[f("promisedDate","承诺到货日",row.deliveryDate,"date")])}>确认供货</button>}
-      {warehouse&&["CONFIRMED","PARTIAL"].includes(row.status)&&<button className="pe-primary" onClick={()=>fields("分批收货",url+"/receipts",[f("reference","送货凭据号")],{version:row.version},"quantity",row.lines.filter((x:Row)=>x.quantity-x.received-x.closed>0).map((x:Row)=>({...x,quantity:x.quantity-x.received-x.closed})))}>收货入库</button>}
+      {can("receive")&&["CONFIRMED","PARTIAL"].includes(row.status)&&<button className="pe-primary" onClick={()=>fields("分批收货",url+"/receipts",[f("reference","送货凭据号")],{version:row.version},"quantity",row.lines.filter((x:Row)=>x.quantity-x.received-x.closed>0).map((x:Row)=>({...x,quantity:x.quantity-x.received-x.closed})))}>收货入库</button>}
       {buyer&&["READY","PLACED","CONFIRMED","PARTIAL"].includes(row.status)&&<button onClick={()=>quick("关闭未交付余量",url+"/close",row,[f("note","关闭原因"),...(row.status==="READY"?[]:[f("reference","外部取消依据")])])}>关闭</button>}
       <button onClick={()=>details("订单历史",url+"/history")}>历史</button>
     </>;
   }
-  const allowed=routes.filter(([x])=>!(x==="suppliers"&&warehouse)&&!(x==="sales-issues"&&!warehouse));
+  const allowed=routes.filter(([x])=>x==="suppliers"?can("quotes"):x==="sales-issues"?can("issue"):x==="inventory"?can("inventory"):x==="parts"?can("catalog"):true);
+  if(role==="sysadmin")return <div className="pe-shell"><aside className="pe-nav"><div className="pe-brand"><Boxes size={22}/>PartsERP</div><nav><button className="active">业务权限</button></nav></aside><main className="pe-main"><section className="pe-body"><Permissions/></section></main></div>;
   return <div className="pe-shell">
     <aside className="pe-nav"><div className="pe-brand"><Boxes size={22}/><div>PartsERP<small>零部件采购与库存</small></div></div>
       <nav>{allowed.map(([id,label,Icon])=><button key={id} className={tab===id?"active":""} onClick={()=>open(id)}><Icon size={18}/>{label}</button>)}</nav>
@@ -121,17 +138,17 @@ function Workspace(){
       <header className="pe-top"><span>采购运营工作台</span><div><button onClick={()=>void refresh()} aria-label="刷新"><RefreshCw size={16}/></button><button className="pe-primary" onClick={()=>setAssistant(x=>!x)}><MessageSquare size={16}/>采购助手</button></div></header>
       <section className="pe-body">
         <div className="pe-heading"><div><p>主仓 / {routes.find(x=>x[0]===tab)?.[1]}</p><h1>{routes.find(x=>x[0]===tab)?.[1]}</h1></div>
-          {tab==="parts"&&warehouse&&<button className="pe-primary" onClick={()=>createPart()}><Plus size={16}/>新增物料</button>}
-          {tab==="suppliers"&&buyer&&<button className="pe-primary" onClick={()=>createSupplier()}><Plus size={16}/>新增供应商</button>}
-          {tab==="sales-issues"&&warehouse&&<button className="pe-primary" onClick={()=>fields("登记销售出库","/sales-issues",[f("reference","销售参考号",undefined,undefined,true)],{},"quantity")}><ArrowDownToLine size={16}/>登记出库</button>}
+          {tab==="parts"&&can("parts.edit")&&<button className="pe-primary" onClick={()=>createPart()}><Plus size={16}/>新增物料</button>}
+          {tab==="suppliers"&&can("quotes.edit")&&<button className="pe-primary" onClick={()=>createSupplier()}><Plus size={16}/>新增供应商</button>}
+          {tab==="sales-issues"&&can("issue")&&<button className="pe-primary" onClick={()=>fields("登记销售出库","/sales-issues",[f("reference","销售参考号",undefined,undefined,true)],{},"quantity")}><ArrowDownToLine size={16}/>登记出库</button>}
           {tab==="requisitions"&&warehouse&&<button className="pe-primary" onClick={()=>prForm()}><Plus size={16}/>新建申请</button>}
         </div>
         {notice&&<div className="pe-notice" role="status">{notice}<button aria-label="关闭提示" onClick={()=>setNotice("")}><X size={16}/></button></div>}
-        {role==="sysadmin"?<div className="pe-panel">账号和角色请在 AgentGate 控制台管理。</div>:tab==="dashboard"?
+        {tab==="dashboard"?
           <><div className="pe-hero"><div><span><Activity size={15}/> 主仓运营</span><h2>从补货需求到收货入库</h2><p>{profile?roleNames[profile.role]+" · "+profile.user:"正在读取岗位权限"}</p></div><button onClick={()=>open("inventory")}>查看库存 →</button></div>
-          <div className="pe-metrics">{[["warnings","库存预警","inventory"],["pending","待审批申请","requisitions"],["approved","待采购申请","requisitions"],["receiving","待收货订单","orders"]].map(([id,label,path])=><button key={id} onClick={()=>open(path)}><small>{label}</small><strong>{data.dashboard?.[id]??"–"}</strong></button>)}</div>
-          <div className="pe-panel"><h3>待处理库存</h3>{(data.inventory||[]).filter((x:Row)=>x.currentQuantity<x.safetyStock&&x.partDetail.enabled).slice(0,6).map((x:Row)=><div className="pe-summary" key={x.id}><strong>{x.partDetail.name}</strong><span>库存 {x.currentQuantity} · 待到货 {x.confirmedOpenQty} · 建议 {x.suggestedQty}</span><button onClick={()=>open("inventory")}>查看</button></div>)}
-          {!loading&&!(data.inventory||[]).some((x:Row)=>x.currentQuantity<x.safetyStock&&x.partDetail.enabled)&&<p className="pe-muted">当前没有低库存物料。</p>}</div></>:
+          <div className="pe-metrics">{[["warnings","库存预警","inventory"],["pending","待审批申请","requisitions"],["approved","待采购申请","requisitions"],["receiving","待收货订单","orders"]].filter(([, , path])=>path!=="inventory"||can("inventory")).map(([id,label,path])=><button key={id} onClick={()=>open(path)}><small>{label}</small><strong>{data.dashboard?.[id]??"–"}</strong></button>)}</div>
+          {can("inventory")&&<div className="pe-panel"><h3>待处理库存</h3>{(data.inventory||[]).filter((x:Row)=>x.currentQuantity<x.safetyStock&&x.partDetail.enabled).slice(0,6).map((x:Row)=><div className="pe-summary" key={x.id}><strong>{x.partDetail.name}</strong><span>库存 {x.currentQuantity} · 待到货 {x.confirmedOpenQty} · 建议 {x.suggestedQty}</span><button onClick={()=>open("inventory")}>查看</button></div>)}
+          {!loading&&!(data.inventory||[]).some((x:Row)=>x.currentQuantity<x.safetyStock&&x.partDetail.enabled)&&<p className="pe-muted">当前没有低库存物料。</p>}</div>}</>:
           <div className="pe-panel"><div className="pe-tablebar"><input type="search" placeholder="搜索当前列表" value={search} onChange={e=>setSearch(e.target.value)}/><span>{items.length} 条记录</span></div>
             <div className="pe-scroll"><table><thead><tr><th>名称 / 单号</th><th>状态 / 当前量</th><th>摘要</th><th>操作</th></tr></thead>
               <tbody>{items.map(row=><tr key={row.id}>

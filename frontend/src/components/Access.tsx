@@ -5,11 +5,8 @@ import { ArrowRight, Box, Layers, KeyRound, UserRound, ShieldCheck, LogOut, Chev
 
 type Profile = { managed: boolean; name: string; user: string; role: string; tools: string[] };
 
-function headers() {
-  return { Authorization: "Bearer " + (sessionStorage.getItem("erp.bearer") || "") };
-}
 function forget() {
-  for (const k of ["user", "bearer", "name"]) sessionStorage.removeItem("erp." + k);
+  for (const k of ["user", "binding", "bearer", "name"]) sessionStorage.removeItem("erp." + k);
 }
 
 export default function Access({children}: {children:ReactNode}) {
@@ -18,26 +15,36 @@ export default function Access({children}: {children:ReactNode}) {
   const [busy, waiting] = useState(false);
   useEffect(() => {
     let stopped = false;
+    let lastRole = "";
     function expired() {
       if (stopped) return;
-      if (sessionStorage.getItem("erp.bearer")) message("登录已失效，请使用有效的个人凭证重新登录。");
+      if (sessionStorage.getItem("erp.binding")) message("登录已失效，请使用有效的个人凭证重新登录。");
       forget(); set(null);
     }
     async function refresh() {
       try {
-        const r = await fetch("/api/identity/me", {headers:headers(),cache:"no-store"});
+        const r = await fetch("/identity/me", {cache:"no-store"});
         if (stopped) return;
         if (r.status === 401 || r.status === 403) return expired();
         if (!r.ok) throw Error();
         const p = await r.json();
-        if (p.managed && p.user !== sessionStorage.getItem("erp.user")) return expired();
+        if (p.managed && (p.user !== sessionStorage.getItem("erp.user") || p.binding !== sessionStorage.getItem("erp.binding"))) {
+          forget();
+          sessionStorage.setItem("erp.user",p.user);
+          sessionStorage.setItem("erp.name",p.name);
+          sessionStorage.setItem("erp.binding",p.binding);
+          location.reload();return;
+        }
+        if(lastRole && p.role!==lastRole){ location.reload();return; }
+        lastRole=p.role;
         if (!stopped) set(p);
       } catch {
         if (!stopped) {message("身份服务暂不可用，请稍后刷新。");set(null);}
       }
     }
+    sessionStorage.removeItem("erp.bearer");
     refresh();
-    const interval = setInterval(()=>{if(sessionStorage.getItem("erp.bearer")) refresh();},5000);
+    const interval = setInterval(()=>{refresh();},5000);
     window.addEventListener("erp-invalid", expired);
     return ()=>{stopped=true;clearInterval(interval);window.removeEventListener("erp-invalid", expired);};
   },[]);
@@ -46,11 +53,11 @@ export default function Access({children}: {children:ReactNode}) {
     const data = new FormData(e.currentTarget);
     waiting(true); message("");
     try {
-      const r = await fetch("/api/identity/login", {method:"POST",headers:{"Content-Type":"application/json"},
+      const r = await fetch("/identity/login", {method:"POST",headers:{"Content-Type":"application/json"},
         body: JSON.stringify({user:String(data.get("user")).trim(),credential:String(data.get("credential")).trim()})});
-      if (!r.ok) {message(r.status>=500?"网关暂不可用，请稍后重试。":"账号或凭证无效，请检查输入、有效期或账户状态。");return;}
-      const {profile:p,session} = await r.json();
-      sessionStorage.setItem("erp.bearer",session);
+      if (!r.ok) {message(r.status===429?"尝试次数过多，请稍后再试。":r.status>=500?"网关暂不可用，请稍后重试。":"账号或凭证无效，请检查输入、有效期或账户状态。");return;}
+      const {profile:p,binding} = await r.json();
+      forget();sessionStorage.setItem("erp.binding",binding);
       sessionStorage.setItem("erp.user",p.user);
       sessionStorage.setItem("erp.name",p.name);
       location.reload();
@@ -61,7 +68,7 @@ export default function Access({children}: {children:ReactNode}) {
     <summary><ShieldCheck size={15}/>{profile.name} · {profile.role}<ChevronDown size={15}/></summary>
     <div><b>{profile.user}</b><p>当前可用的 ERP 工具 · {profile.tools.length}</p>
     {profile.tools.map(t=><code key={t}>{t}</code>)}
-    <button onClick={async()=>{try {await fetch("/api/identity/logout",{method:"POST",headers:headers()});} finally {forget();location.reload();}}}><LogOut size={15}/>退出登录</button></div>
+    <button onClick={async()=>{try {await fetch("/identity/logout",{method:"POST"});} finally {forget();location.reload();}}}><LogOut size={15}/>退出登录</button></div>
   </details>}</>;
   return <main className="erp-sign">
     <section>

@@ -81,8 +81,8 @@ export const USER_ID = typeof window === "undefined" ? "user-001" :
 
 function apiFetch(url: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
-  const token = sessionStorage.getItem("erp.bearer");
-  if (token) headers.set("Authorization", "Bearer " + token);
+  const binding = sessionStorage.getItem("erp.binding");
+  if (binding) headers.set("X-ERP-Binding", binding);
   return fetch(url, { ...init, headers, redirect: "error" }).then(response => {
     if (response.status === 401) window.dispatchEvent(new Event("erp-invalid"));
     return response;

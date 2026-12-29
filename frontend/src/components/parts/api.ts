@@ -5,7 +5,7 @@ export type Dialog = {title:string; fields:Field[]; lineKind?:string; lines?:Row
 export const statuses:Record<string,string>={DRAFT:"草稿",PENDING:"待审批",APPROVED:"已批准",REJECTED:"已驳回",WITHDRAWN:"已退回",CONVERTED:"已转单",CANCELLED:"已取消",READY:"待下单",PLACED:"待供应商确认",CONFIRMED:"待收货",PARTIAL:"部分收货",COMPLETED:"已完成",FROZEN:"待重审",CLOSED:"已关闭"};
 export const number=(prefix:string,id:number)=>prefix+"-"+String(id).padStart(5,"0");
 export const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Shanghai"}).format(new Date());
-export const auth=()=>({Authorization:"Bearer "+(sessionStorage.getItem("erp.bearer")||"")});
+export const auth=()=>({"X-ERP-Binding":(sessionStorage.getItem("erp.binding")||"")});
 export const errorMessage=(e:unknown)=>e instanceof Error?e.message:"操作未完成";
 export async function api(path:string,body?:Row,key?:string) {
   const headers:Record<string,string>=auth();

@@ -1,17 +1,25 @@
-"""Public PartsERP tools. The service credential is restricted to read endpoints."""
+"""Per-request delegation plus service authentication. Never use connection-scoped identity."""
 import json
 import os
 
 import httpx
+from fastmcp.server.dependencies import get_context
 
 
 def register_parts_mode(mcp):
     async def read(path, **params):
         root = os.environ["ERP_BASE_URL"].rstrip("/")
         headers = {"Authorization": "Bearer " + os.environ["PARTS_TOOL_SECRET"]}
+        meta = get_context().request_context.meta
+        handle = meta.model_dump().get("parts/delegation") if meta else None
+        if not isinstance(handle, str) or not handle.startswith("agd_"):
+            raise ValueError("缺少本次工具调用的委托授权")
+        headers["X-Parts-Delegation"] = handle
         async with httpx.AsyncClient(timeout=12, trust_env=False) as client:
             result = await client.get(root + path, headers=headers,
                                       params={k: v for k, v in params.items() if v is not None})
+        if result.status_code in (401, 403):
+            raise PermissionError("委托已失效或当前岗位没有业务权限")
         try:
             body = result.json()
         except ValueError:

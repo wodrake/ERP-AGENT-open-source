@@ -36,11 +36,23 @@ function PartsChatPage() {
   const refresh=useCallback(async ()=>{
     try {
       const current=await api("/profile");
-      const catalog=current.role==="sysadmin"?[]:await api("/parts");
+      const catalog=!current.permissions.includes("catalog")?[]:await api("/parts");
       setProfile(current);setParts(catalog);setError("");
     }catch(e){setError(errorMessage(e));}
   },[]);
   useEffect(()=>{void refresh();},[refresh]);
+  useEffect(()=>{
+    if(!profile)return;
+    const sync=async()=>{
+      try{
+        const p=await api("/profile");
+        if(JSON.stringify(p)!==JSON.stringify(profile))location.reload();
+      }catch{/* the API notifies Access of expired sessions */}
+    };
+    window.addEventListener("focus",sync);
+    const timer=setInterval(sync,15000);
+    return ()=>{window.removeEventListener("focus",sync);clearInterval(timer)};
+  },[profile]);
   return <main className="pe-standalone pe-shell">
     <header className="pe-top">
       <span>PartsERP 智能采购助手</span>

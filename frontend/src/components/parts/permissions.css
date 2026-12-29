@@ -1,0 +1,14 @@
+.perm{max-width:1160px;margin:36px auto;padding:0 12px}
+.perm header,.perm footer,.perm h2,.perm label{display:flex;align-items:center;gap:10px}
+.perm header,.perm footer{justify-content:space-between;flex-wrap:wrap}
+.perm h1{font-size:28px;margin:8px 0;font-weight:700}
+.perm h2{font-weight:650;font-size:18px;margin-bottom:6px}
+.perm p,.perm small{font-size:13px;color:#54657a;line-height:1.8}
+.perm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));gap:18px;margin:18px 0}
+.perm .pe-panel{display:flex;flex-direction:column;margin:0;padding:22px;min-width:0}
+.perm small{margin-bottom:16px}
+.perm label{border-top:1px solid #e5edf1;padding:14px 0;cursor:pointer;font-size:14px}
+.perm input[type=checkbox]{width:17px;height:17px;accent-color:#0b7972}
+.perm footer{margin-top:auto;padding-top:20px}
+.perm button:disabled{opacity:.46;cursor:default}
+.perm [role=status]{color:#12645e;margin-top:16px}

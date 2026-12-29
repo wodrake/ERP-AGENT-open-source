@@ -6,7 +6,7 @@ import { api, auth, errorMessage, number, statuses, today, type Dialog, type Row
 import { Entry, LineItems } from "./Forms";
 import "./workspace.css";
 
-async function streamMessage(thread:string,message:string,onToken:(text:string)=>void){
+async function streamMessage(thread:string,message:string,onToken:(text:string)=>void,onRun:(id:string)=>void){
   const res=await fetch("/api/chat/stream",{method:"POST",headers:{...auth(),"Content-Type":"application/json"},body:JSON.stringify({thread_id:thread,user_id:sessionStorage.getItem("erp.user"),message})});
   if(!res.ok||!res.body)throw new Error("助手服务暂不可用");
   const reader=res.body.getReader(),decoder=new TextDecoder();
@@ -19,6 +19,7 @@ async function streamMessage(thread:string,message:string,onToken:(text:string)=
       const raw=frame.split("\n").find(x=>x.startsWith("data:"));if(!raw)continue;
       const event=JSON.parse(raw.slice(5));
       if(frame.startsWith("event: error")||frame.startsWith("event: interrupt"))throw new Error("助手请求未完成");
+      if(frame.startsWith("event: evolution"))onRun(event.run_id);
       if(frame.startsWith("event: token")){answer+=event.content||"";onToken(answer);}
     }
   }
@@ -26,7 +27,7 @@ async function streamMessage(thread:string,message:string,onToken:(text:string)=
 }
 export default function Assistant({profile,parts,close,refresh}:{profile?:Row;parts:Row[];close?:()=>void;refresh:()=>Promise<void>}){
   const [thread]=useState(()=>crypto.randomUUID().replaceAll("-",""));
-  const [messages,setMessages]=useState<{role:string;text:string}[]>([]);
+  const [messages,setMessages]=useState<{role:string;text:string;runId?:string}[]>([]);
   const [prompt,setPrompt]=useState("");const [busy,setBusy]=useState(false);const [live,setLive]=useState("");
   const [notice,setNotice]=useState("");const [card,setCard]=useState<Row>(); const [preview,setPreview]=useState<Row>();
   const [dialog,setDialog]=useState<Dialog>();
@@ -105,8 +106,9 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
         return;
       }
       const instruction='你正在 PartsERP 中工作。数据只能通过只读工具查询，禁止自行执行写操作。若用户明确要求生成采购申请卡片，先查物料和补货数据，回答末尾另起一行输出 PARTS_ACTION {"action":"SUBMIT_PR","lines":[{"partId":数字,"quantity":数字}],"reason":"原因"}。若用户明确提供 PR 数字编号并要求比价，输出 PARTS_ACTION {"action":"COMPARE_PR","prId":数字}。用户询问采购待办或有哪些申请需要审批时，输出 PARTS_ACTION {"action":"LIST_PENDING_APPROVALS"}。审批结果只能由用户在确认卡片上提交后生成，不要声称已批准。其它情况不要输出动作。\n用户问题：';
-      const answer=await streamMessage(thread,instruction+input,v=>setLive(v.replace(/PARTS_ACTION[\s\S]*/,"")));
-      setMessages(m=>[...m,{role:"assistant",text:answer.replace(/PARTS_ACTION[\s\S]*/,"").trim()}]);
+      let runId:string|undefined;
+      const answer=await streamMessage(thread,instruction+input,v=>setLive(v.replace(/PARTS_ACTION[\s\S]*/,"")),id=>{runId=id});
+      setMessages(m=>[...m,{role:"assistant",runId,text:answer.replace(/PARTS_ACTION[\s\S]*/,"").trim()}]);
       const raw=answer.match(/(?:^|\n)PARTS_ACTION (\{[^\n]+\})\s*$/);
       if(raw){
         const command=JSON.parse(raw[1]);
@@ -134,10 +136,10 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
         setPreview({...result,confirmation:crypto.randomUUID()});setNotice("");
       }});
   }
-  return <aside className={"pe-assistant"+(close?"":" pe-assistant-full")}><header><div><MessageSquare size={18}/><h2>采购助手</h2></div>{close&&<button aria-label="关闭助手" onClick={close}><X size={20}/></button>}</header>
+  return <aside className={"pe-assistant"+(close?"":" pe-assistant-full")}><header><div><MessageSquare size={18}/><h2>采购助手</h2><a style={{fontSize:12}} href="/evolution" target="_blank">技能迭代 ↗</a></div>{close&&<button aria-label="关闭助手" onClick={close}><X size={20}/></button>}</header>
     <div className="pe-chat">
       {!messages.length&&<div className="pe-hello"><Package size={24}/><h3>今天要处理什么？</h3><button onClick={()=>setPrompt("列出需要补货的物料，解释建议数量")}>检查补货建议</button><button onClick={()=>setPrompt(profile?.permissions?.includes("approve")?"我现在有哪些需要批准的 PR？":profile?.permissions?.includes("order")?"为 PR 申请编号 ":"查一下刹车片并生成采购申请卡片")}>{profile?.permissions?.includes("approve")?"查看待审批申请":profile?.permissions?.includes("order")?"为申请比价":"生成采购申请"}</button></div>}
-      {messages.map((x,i)=><div className={"pe-message "+x.role} key={i}>{x.text}</div>)}{busy&&<div className="pe-message assistant">{live||"正在查询…"}</div>}
+      {messages.map((x,i)=><div className={"pe-message "+x.role} key={i}>{x.text}{x.runId&&<Feedback id={x.runId}/>}</div>)}{busy&&<div className="pe-message assistant">{live||"正在查询…"}</div>}
       {profile?.permissions?.includes("approve")&&inbox&&<section className="pe-preview" aria-label="待审批采购申请">
         <h3>待审批采购申请</h3>
         {!inbox.length&&<p className="pe-muted">当前没有待审批的采购申请。</p>}
@@ -173,4 +175,17 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
     </div><form className="pe-compose" onSubmit={chat}><input aria-label="采购问题" value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="询问物料、补货或采购申请…"/><button className="pe-primary" disabled={busy||!prompt.trim()}>发送</button></form>
     {dialog&&<Entry dialog={dialog} parts={parts} close={()=>setDialog(undefined)}/>}
   </aside>;
+}
+
+function Feedback({id}:{id:string}){
+  const [revision,setRevision]=useState(0);
+  const [notice,setNotice]=useState("");
+  async function rate(label:string){
+    const res=await fetch("/api/evolution/runs/"+id+"/feedback",{method:"POST",headers:{...auth(),"Content-Type":"application/json"},body:JSON.stringify({label,revision,user_id:sessionStorage.getItem("erp.user")})});
+    if(!res.ok){setNotice("反馈暂未记录，请重试");return}
+    setRevision((await res.json()).revision);
+    setNotice(label==="withdrawn"?"已撤回":"反馈已记录");
+  }
+  return <div style={{fontSize:12,marginTop:12,color:"#167565"}}><select aria-label="补货分析反馈" value="" onChange={e=>void rate(e.target.value).catch(()=>setNotice("请重试"))}>
+    <option value="" disabled>评价回答</option><option value="useful">有帮助</option><option value="missing">未澄清物料</option><option value="failure">误判异常数据</option><option value="repeat">重复查询</option><option value="grounding">缺少依据</option><option value="withdrawn">撤回反馈</option></select> {notice}</div>
 }

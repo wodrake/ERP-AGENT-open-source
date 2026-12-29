@@ -102,7 +102,8 @@ from fastapi import Depends
 from .gateway_auth import check_identity
 from .login import router as login_router
 app.include_router(login_router)
-for router in (chat_router, history_router, knowledge_router):
+from ..evolution.api import router as evolution_router
+for router in (evolution_router, chat_router, history_router, knowledge_router):
     app.include_router(router, dependencies=[Depends(check_identity)])
 
 # 文件下载目录（图表等生成文件）

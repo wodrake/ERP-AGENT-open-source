@@ -110,8 +110,16 @@ async def stream_chat_response(
     from ...agent.gateway import session as gateway_session
     binding = gateway_session.set((user_id, thread_id))
     runtime_tokens = bind_runtime(user_id, agent_loader.store)
+    from ...evolution import runtime as evo
+    run = None
+    context_token = None
 
     try:
+        run = await evo.bind(thread_id, resume_data is not None)
+        if run and run.get("blocked"):
+            yield sse_event("error", {"message":"技能版本不可用，请开启新对话或稍后重试"})
+            return
+        context_token = evo.active.set(run)
         # 发射“深度思考”事件（前端展示思考动画）
         yield sse_event("thinking", {"status": "start"})
 
@@ -216,6 +224,7 @@ async def stream_chat_response(
                                 "id": str(uuid.uuid4()),
                                 "role": "assistant",
                                 "content": assistant_content,
+
                                 "toolCalls": tool_calls_buffer,
                                 "timestamp": datetime.now().isoformat(),
                             })
@@ -328,6 +337,7 @@ async def stream_chat_response(
                         except Exception:
                             pass
 
+                    evo.tool(tool_name, tool_content, getattr(token,"status","") == "error")
                     yield sse_event("tool_result", {
                         "name": tool_name,
                         "content": tool_content[:2000],
@@ -357,12 +367,15 @@ async def stream_chat_response(
                             source = "order"
                     yield sse_event("token", {"content": content, "source": source})
 
+        if run:
+            yield sse_event("evolution", {"run_id":run["id"]})
         # ===== 流正常结束 =====
         if assistant_content:
             display_messages.append({
                 "id": str(uuid.uuid4()),
                 "role": "assistant",
                 "content": assistant_content,
+                **({"evolution_run":run["id"]} if run else {}),
                 "toolCalls": tool_calls_buffer if tool_calls_buffer else None,
                 "timestamp": datetime.now().isoformat(),
             })
@@ -375,6 +388,8 @@ async def stream_chat_response(
             title = message[:20] + "..." if len(message) > 20 else message
             await agent_loader.save_conversation(thread_id, user_id, title)
 
+        if run:
+            run["status"] = "done"
         yield sse_event("done", {"thread_id": thread_id, "interrupted": False})
 
     except Exception as e:
@@ -382,6 +397,9 @@ async def stream_chat_response(
         yield sse_event("error", {"message": f"服务内部错误: {str(e)[:200]}"})
         yield sse_event("done", {"thread_id": thread_id, "interrupted": False})
     finally:
+        if context_token is not None:
+            evo.active.reset(context_token)
+        evo.finish(run)
         gateway_session.reset(binding)
         reset_runtime(runtime_tokens)
         reset_sandbox(sandbox_token)

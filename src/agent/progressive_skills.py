@@ -149,6 +149,11 @@ class SkillCatalog:
                     warnings.append("用户技能发现扫描达到 2000 条文件记录上限；目录可能不完整")
             except Exception:
                 warnings.append("用户技能 Store 暂不可用；基础技能仍可读取")
+        from ..evolution import runtime
+        run = runtime.active.get()
+        if run and not run.get("blocked"):
+            result = [e for e in result if e["id"] != "builtin/procurement/inventory-optimizer/SKILL.md"]
+            result.append({"id":runtime.policy.SKILL,"name":"补货分析","description":"PartsERP 补货、库存缺口分析前优先读取此技能"})
         # IDs are origin-qualified; same name never overwrites another source.
         return sorted({e["id"]: e for e in result}.values(), key=lambda x: x["id"]), warnings
 
@@ -176,6 +181,13 @@ class SkillCatalog:
 
     @measured('skills.read')
     def read(self, skill_id, resource=None):
+        from ..evolution import runtime
+        run = runtime.active.get()
+        if run and not run.get("blocked") and skill_id == runtime.policy.SKILL and resource is None:
+            run["read"] = True
+            return run["body"], "managed"
+        if run and skill_id == "builtin/procurement/inventory-optimizer/SKILL.md":
+            raise ValueError("Use the managed replenishment skill")
         origin, key = self.locate(skill_id)
         relative = allowed_resource(resource) if resource is not None else None
         limit = RESOURCE_LIMIT if relative else DOCUMENT_LIMIT

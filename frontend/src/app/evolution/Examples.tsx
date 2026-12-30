@@ -26,7 +26,7 @@ function Result({runs,title,simulation}:{runs:Run[];title:string;simulation:bool
  <div className="ex-head">{title}<span>{hits(runs)}/3 次通过</span></div>
  <h3>{actions[code]||"结果不一致"}</h3>
  <p>{words[code]||"展开下方记录查看逐轮结果。"}</p>
- {simulation&&<small>读取技能 {runs.filter(r=>r.read).length}/3　查询数据 {runs.filter(r=>r.queried).length}/3</small>}
+ {simulation&&<small>读取技能 {runs.filter(r=>r.read).length}/3 查询数据 {runs.filter(r=>r.queried).length}/3</small>}
  </div>
 }
 export default function Examples({experiments}:{experiments:Experiment[]}){
@@ -50,7 +50,7 @@ export default function Examples({experiments}:{experiments:Experiment[]}){
  <div className="ex-head"><select aria-label="切换用例" value={i} onChange={e=>go(Number(e.target.value))}>{rows.map((y,j)=><option key={j} value={j}>{groups[y.group]} · {y.scene}</option>)}</select>
  <div><button aria-label="上一条" onClick={()=>go((i+rows.length-1)%rows.length)}>‹</button> {i+1} / {rows.length} <button aria-label="下一条" onClick={()=>go((i+1)%rows.length)}>›</button></div></div>
  <div className="ex-pair"><Result title="迭代前 · 基线" runs={x.base} simulation={sim}/><Result title="迭代后 · 候选" runs={x.candidate} simulation={sim}/></div>
- <p><strong>{outcome(x)}　</strong>{reasons[x.expected]}</p>
+ <p><strong>{outcome(x)} </strong>{reasons[x.expected]}</p>
  <details><summary>查看 3 轮决策记录</summary>
  <table><thead><tr><th>轮次</th><th>基线</th><th>候选</th><th>预期</th></tr></thead><tbody>
  {x.base.map((r,j)=><tr key={j}><td>{j+1}</td>{[r,x.candidate[j]].map((v,k)=><td key={k}>{v.passed?"✓":"✕"} {actions[v.actual]||v.actual}</td>)}<td>{actions[x.expected]}</td></tr>)}

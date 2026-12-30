@@ -3,7 +3,7 @@ import json
 import unittest
 
 from src.agent.backends.sandbox_setup import seccomp_security_opt
-from src.agent.backends.sandbox_status import profile_problems, seccomp_path
+from src.agent.backends.sandbox_status import compatibility_warnings, profile_problems, seccomp_path
 
 
 class SeccompProfileTests(unittest.TestCase):
@@ -15,6 +15,16 @@ class SeccompProfileTests(unittest.TestCase):
         self.assertNotIn("clone3", blanket)
         self.assertIn("arch_prctl", blanket)
         self.assertEqual(data["defaultErrnoRet"], 1)
+
+    def test_modern_syscalls_keep_legacy_compatibility_warnings(self):
+        data = json.loads(seccomp_path().read_text(encoding="utf-8"))
+        blanket = data["syscalls"][0]["names"]
+        warnings = compatibility_warnings(data)
+        for name in ("faccessat2", "fchmodat2"):
+            self.assertIn(name, blanket)
+            self.assertTrue(any(name in message for message in warnings))
+        blanket.append("clone")
+        self.assertTrue(profile_problems(data))
 
     def test_security_opt_carries_json_not_a_filesystem_path(self):
         option = seccomp_security_opt(seccomp_path().read_text(encoding="utf-8"))

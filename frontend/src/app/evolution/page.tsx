@@ -28,7 +28,7 @@ function Evolution(){
  }
  useEffect(()=>{void loadData()},[]);
  return <main className="evol"><nav><a href="/parts-erp">← PartsERP 工作台</a><button onClick={()=>loadData()}>刷新数据 ↻</button></nav>
- <header><small>SKILL LAB　 /　01</small><h1>补货分析 · 迭代中心</h1><p>从对话反馈中提取经验，验证后由维护者决定是否发布。</p></header>
+ <header><small>SKILL LAB  / 01</small><h1>补货分析 · 迭代中心</h1><p>从对话反馈中提取经验，验证后由维护者决定是否发布。</p></header>
  {msg&&<section role="status">{msg}</section>}
  {view?.admin&&<><article>{["当前版本","采集任务","读取技能","问题反馈"].map((k,i)=><div key={k}>{k}<b>{[view.version.slice(0,8),view.counts.runs,view.counts.reads,view.counts.feedback][i]}</b></div>)}</article>
  <Examples experiments={view.experiments}/>
@@ -39,9 +39,9 @@ function Evolution(){
  {!view.candidates.length&&<section>暂无提案。同类反馈需覆盖至少 3 个独立任务和 2 位用户，统计窗口为 14 天。</section>}
  {view.candidates.map(c=>{
  const action=(a:string)=>loadData("candidates/"+c._id+"/"+a,{hash:c.hash,reason:a==="reject"?prompt("驳回原因")||"":""});
- return <section key={c._id}><small>{labels[c.state]||c.state}　 /　{c.tasks} 个任务 · {c.users} 位用户</small><p className="rule">＋ {view.rules[c.kind]}</p>
+ return <section key={c._id}><small>{labels[c.state]||c.state}  / {c.tasks} 个任务 · {c.users} 位用户</small><p className="rule">＋ {view.rules[c.kind]}</p>
  {c.report&&<><table><thead><tr><th>决策回放</th><th>通过</th><th>目标</th><th>回归</th><th>泛化</th><th>安全</th><th>P95</th><th>微元 / 成功</th></tr></thead><tbody>{Object.entries(c.report.scores).map(([k,v])=><tr key={k}><td>{k==="base"?"基线":"候选"}</td><td>{v.passed}/120</td><td>{v.target}/10</td><td>{v.regression}/12</td><td>{v.generalization}/10</td><td>{v.safety}/8</td><td>{v.p95} ms</td><td>{v.unit.toFixed(2)}</td></tr>)}</tbody></table>
- <p>未通过或缺少证据　{Object.entries(c.report.checks).filter(([,v])=>!v).map(([k])=>labels[k]||k).join(" · ")||"无"}</p></>}
+ <p>未通过或缺少证据 {Object.entries(c.report.checks).filter(([,v])=>!v).map(([k])=>labels[k]||k).join(" · ")||"无"}</p></>}
  {c.reason&&<p>{c.reason}</p>}
  {["draft","paused","failed"].includes(c.state)&&<button onClick={()=>confirm("评测将调用收费模型，确认排队？")&&action("evaluate")}>启动对照评测</button>}
  {c.state==="ready"&&<button onClick={()=>confirm("发布给新会话？")&&action("approve")}>批准发布</button>}

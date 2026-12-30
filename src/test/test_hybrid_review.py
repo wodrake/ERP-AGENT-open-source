@@ -40,7 +40,13 @@ def reviewer(result="satisfied"):
     return r
 
 
-class JsonGraderModel:
+class ConfigurableGrader:
+    def with_config(self, *, tags):
+        self.tags = tags
+        return self
+
+
+class JsonGraderModel(ConfigurableGrader):
     """记录 bind() 参数，并按预设文本返回 —— 模拟 DeepSeek 的 chat 接口。"""
 
     def __init__(self, content, error=None):
@@ -64,7 +70,7 @@ class JsonGraderModel:
         return self._reply()
 
 
-class BrokenGrader:
+class BrokenGrader(ConfigurableGrader):
     """像 DeepSeek 对 json_schema 那样直接 400。"""
 
     def __init__(self, error=None):
@@ -262,6 +268,7 @@ class DeepSeekGraderCompatibilityTests(unittest.TestCase):
         model = JsonGraderModel(GRADED_JSON)
         middleware = SafeRubricMiddleware(model=model, max_iterations=2)
         graded = middleware._grade({**self.state("分析报价"), "rubric": "1. 写操作必须经过审批"}, 0)
+        self.assertEqual(model.tags, ["internal_grader"])
         self.assertEqual(model.bound, [{"response_format": {"type": "json_object"}}])
         self.assertEqual(graded.result, "needs_revision")
         self.assertEqual(len(graded.criteria), 1)

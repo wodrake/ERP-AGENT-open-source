@@ -76,7 +76,7 @@ def seccomp_path() -> Path:
     return _BUILTIN_SECCOMP
 
 
-def profile_problems(data: dict | None = None) -> list[str]:
+def profile_problems(data: dict | None = None, *, check_legacy: bool = False) -> list[str]:
     """返回会使 Docker 拒绝 profile，或让生效规则和注释互相矛盾的问题。"""
     if data is None:
         path = seccomp_path()
@@ -106,11 +106,20 @@ def profile_problems(data: dict | None = None) -> list[str]:
     for name, acts in actions.items():
         if "SCMP_ACT_ALLOW" in acts and "SCMP_ACT_ERRNO" in acts:
             problems.append(f"{name} 同时被允许和拒绝，Docker 可能拒绝加载 profile")
-    for name in sorted(_RISKY_SYSCALLS & present):
-        problems.append(f"syscall {name} 在较旧的 libseccomp 上会导致 profile 加载失败")
     if "arch_prctl" not in present:
         problems.append("缺少 arch_prctl，x86_64 上的 glibc/Python 无法在沙箱内运行")
+    if check_legacy:
+        problems.extend(compatibility_warnings(data))
     return problems
+
+
+def compatibility_warnings(data: dict) -> list[str]:
+    """Host-dependent warnings, separate from invalid or conflicting rules."""
+    present = {name for rule in data.get("syscalls", []) for name in rule.get("names", [])}
+    return [
+        f"syscall {name} 在较旧的 libseccomp 上可能导致 profile 加载失败"
+        for name in sorted(_RISKY_SYSCALLS & present)
+    ]
 
 
 def docker_daemon_reachable() -> tuple[bool, str]:
@@ -177,7 +186,7 @@ def snapshot() -> dict:
         }
 
     reachable, reach_detail = docker_daemon_reachable()
-    problems = profile_problems()
+    problems = profile_problems(check_legacy=True)
     if reachable and not problems:
         return {
             "status": "ok",

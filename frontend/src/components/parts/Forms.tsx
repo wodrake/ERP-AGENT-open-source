@@ -2,17 +2,17 @@
 
 import { useState, type FormEvent } from "react";
 import { X } from "lucide-react";
-import { errorMessage, type Dialog, type Row } from "./api";
+import { errorMessage, type Line, type Payload, type Dialog, type Row } from "./api";
 
-export function LineItems({lines}:{lines:Row[]}){
+export function LineItems({lines}:{lines:Line[]}){
   return <div className="pe-scroll"><table><thead><tr><th>物料</th><th>数量</th><th>单价 / 收货</th></tr></thead><tbody>{lines.map(x=><tr key={x.partId}><td>{x.name} <small>{x.partCode}</small></td><td>{x.quantity} {x.unit}</td><td>{x.unitPrice!==undefined&&"¥ "+x.unitPrice}{x.received!==undefined&&" · 已收 "+x.received}</td></tr>)}</tbody></table></div>;
 }
 export function Entry({dialog,parts,close}:{dialog:Dialog;parts:Row[];close:()=>void}){
-  const [lines,setLines]=useState<Row[]>(dialog.lines||[{partId:parts[0]?.id||"",quantity:1,unitPrice:parts[0]?.referencePrice||0}]);
+  const [lines,setLines]=useState<Line[]>(dialog.lines||[{partId:parts[0]?.id||"",quantity:1,unitPrice:parts[0]?.referencePrice||0}]);
   const [error,setError]=useState("");const [busy,setBusy]=useState(false);
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();setBusy(true);setError("");
-    const result:Row=Object.fromEntries(new FormData(event.currentTarget));
+    const result:Payload=Object.fromEntries(new FormData(event.currentTarget));
     if("enabled" in result)result.enabled=result.enabled==="true";
     if(dialog.lineKind)result.lines=lines;
     try{await dialog.submit(result);close();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}

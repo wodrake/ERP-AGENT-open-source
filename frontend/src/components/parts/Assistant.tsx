@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { MessageSquare, Package, X } from "lucide-react";
-import { api, auth, errorMessage, number, statuses, today, type Dialog, type Row } from "./api";
+import { api, auth, errorMessage, number, statuses, today, type Line, type Dialog, type Row } from "./api";
 import { Entry, LineItems } from "./Forms";
 import "./workspace.css";
 
@@ -29,13 +29,13 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
   const [thread]=useState(()=>crypto.randomUUID().replaceAll("-",""));
   const [messages,setMessages]=useState<{role:string;text:string;runId?:string}[]>([]);
   const [prompt,setPrompt]=useState("");const [busy,setBusy]=useState(false);const [live,setLive]=useState("");
-  const [notice,setNotice]=useState("");const [card,setCard]=useState<Row>(); const [preview,setPreview]=useState<Row>();
+  const [notice,setNotice]=useState("");const [card,setCard]=useState<{pr?:Row;choices?:Row[];lines?:Line[];reason?:string}>(); const [preview,setPreview]=useState<{id:string;confirmation:string;summary:Row}>();
   const [dialog,setDialog]=useState<Dialog>();
   const [inbox,setInbox]=useState<Row[]>();
   const [review,setReview]=useState<{row:Row;key:string}>();
   const [opinion,setOpinion]=useState("");
   const [receipts,setReceipts]=useState<number[]>([]);
-  const [tracked,setTracked]=useState<Record<number,Row>>({});
+  const [tracked,setTracked]=useState<Record<number,Pick<Row,"status"|"error"|"decisionNote">>>({});
   const [tracking,setTracking]=useState<number>();
   const user=profile?.user;
 
@@ -113,7 +113,7 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
       if(raw){
         const command=JSON.parse(raw[1]);
         if(command.action==="LIST_PENDING_APPROVALS")await fetchInbox();
-        if(command.action==="SUBMIT_PR"&&profile?.permissions?.includes("request")&&Array.isArray(command.lines)&&command.lines.length&&command.lines.every((x:Row)=>parts.some(p=>p.id===x.partId)&&Number.isSafeInteger(x.quantity)&&x.quantity>0)){setCard(command);}
+        if(command.action==="SUBMIT_PR"&&profile?.permissions?.includes("request")&&Array.isArray(command.lines)&&command.lines.length&&command.lines.every((x:Line)=>typeof x.quantity==="number"&&parts.some(p=>p.id===x.partId)&&Number.isSafeInteger(x.quantity)&&x.quantity>0)){setCard(command);}
         if(command.action==="COMPARE_PR"&&profile?.permissions?.includes("order")&&Number.isSafeInteger(command.prId)){
           const prs:Row[]=await api("/requisitions"), pr=prs.find(x=>x.id===command.prId);
           if(pr?.status==="APPROVED")setCard({...command,pr,choices:await api("/requisitions/"+pr.id+"/comparison")});
@@ -127,7 +127,7 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
     const pr=card.pr;
     const key=crypto.randomUUID();
     setDialog({title:pr?"确认前编辑订单":"确认前编辑申请",lineKind:"price",
-      lines:pr?selection?.lines:card.lines.map((x:Row)=>({...x,unitPrice:parts.find(p=>p.id===x.partId)?.referencePrice||0})),
+      lines:pr?selection?.lines:card.lines?.map((x:Line)=>({...x,unitPrice:parts.find(p=>p.id===x.partId)?.referencePrice||0})),
       fields:pr?[{name:"deliveryDate",label:"成交交期",type:"date",value:selection?.deliveryDate}]:[
         {name:"reason",label:"需求原因",value:card.reason||"库存补货"},{name:"dueDate",label:"期望到货日",type:"date",value:today()}],
       submit:async x=>{
@@ -152,15 +152,15 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
         <h3>批准 {number("PR",review.row.id)}</h3>
         <p>{review.row.reason}</p>
         <p>申请人 {review.row.owner} · 申请预算 ¥ {review.row.total}</p>
-        <LineItems lines={review.row.lines}/>
+        <LineItems lines={review.row.lines||[]}/>
         <label className="pe-approval-note">审批意见 <input maxLength={500} value={opinion} onChange={e=>setOpinion(e.target.value)} placeholder="可选"/></label>
         <div className="pe-modal-actions">
           <button disabled={busy} type="button" onClick={()=>setReview(undefined)}>取消</button>
           <button disabled={busy} type="submit" className="pe-primary">确认批准</button>
         </div>
       </form>}
-      {card&&<div className="pe-preview">{card.pr?<>{card.choices.map((x:Row)=><div className="pe-summary" key={x.supplierId}><span>{x.supplierName} · {x.missing.length?"缺报价":`¥ ${x.total} · ${x.deliveryDate}`}</span>{!x.missing.length&&<button onClick={()=>edit(x)}>编辑方案</button>}</div>)}</>:<button onClick={()=>edit()}>编辑申请方案</button>}</div>}
-      {preview&&<div className="pe-preview"><h3>待确认</h3><p>{preview.summary.reason||preview.summary.supplierName} · ¥ {preview.summary.total}</p><LineItems lines={preview.summary.lines}/><div className="pe-modal-actions"><button onClick={()=>setPreview(undefined)}>拒绝</button><button disabled={busy} className="pe-primary" onClick={async()=>{setBusy(true);try{const r=await api("/previews/"+preview.id+"/confirm",{},preview.confirmation);setNotice("已创建 "+number(r.prId?"PO":"PR",r.id));if(!r.prId)saveReceipt(r.id);setPreview(undefined);setCard(undefined);await refresh();}catch(e){setNotice(errorMessage(e));}finally{setBusy(false);}}}>确认提交</button></div></div>}
+      {card&&<div className="pe-preview">{card.pr?<>{card.choices?.map((x:Row)=><div className="pe-summary" key={x.supplierId}><span>{x.supplierName} · {x.missing?.length?"缺报价":`¥ ${x.total} · ${x.deliveryDate}`}</span>{x.missing?.length===0&&<button onClick={()=>edit(x)}>编辑方案</button>}</div>)}</>:<button onClick={()=>edit()}>编辑申请方案</button>}</div>}
+      {preview&&<div className="pe-preview"><h3>待确认</h3><p>{preview.summary.reason||preview.summary.supplierName} · ¥ {preview.summary.total}</p><LineItems lines={preview.summary.lines||[]}/><div className="pe-modal-actions"><button onClick={()=>setPreview(undefined)}>拒绝</button><button disabled={busy} className="pe-primary" onClick={async()=>{setBusy(true);try{const r=await api("/previews/"+preview.id+"/confirm",{},preview.confirmation);setNotice("已创建 "+number(r.prId?"PO":"PR",r.id));if(!r.prId)saveReceipt(r.id);setPreview(undefined);setCard(undefined);await refresh();}catch(e){setNotice(errorMessage(e));}finally{setBusy(false);}}}>确认提交</button></div></div>}
       {receipts.map(id=>{
         const status=tracked[id];
         return <section className="pe-preview" aria-label={"提交回执 "+number("PR",id)} key={id}>

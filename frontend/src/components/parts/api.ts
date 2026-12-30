@@ -30,3 +30,12 @@ export async function api(path:string,body?:Payload,key?:string) {
   if(!response.ok)throw new Error(data?.message||("服务请求失败 ("+response.status+")"));
   return data;
 }
+
+export async function assistantTool(name:string,args:Payload={}){
+  const response=await fetch("/erp-api/mcp",{method:"POST",cache:"no-store",
+    headers:{...auth(),"Content-Type":"application/json"},body:JSON.stringify({name,args})});
+  if(response.status===401)window.dispatchEvent(new Event("erp-invalid"));
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.message||"工具调用失败");
+  return result;
+}

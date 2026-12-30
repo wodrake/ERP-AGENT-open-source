@@ -31,6 +31,10 @@ export async function proxy(req:NextRequest) {
   if (iam && path.startsWith("/api/identity")) return fail(404);
   if (write && (session || identity) && !trusted(req)) return fail(403);
   if (session && !identity && req.headers.get("X-ERP-Binding")!==browserID(session)) return fail(401);
+  if(path==="/erp-api/mcp"){
+    if(!session||!iam||req.method!=="POST")return fail(403);
+    return partsTool(req,iam,session);
+  }
   const headers=new Headers();
   for (const name of ["content-type","accept","idempotency-key","range"]) {
     const value=req.headers.get(name);
@@ -75,4 +79,30 @@ export async function proxy(req:NextRequest) {
     if(identity && action==="logout")return setSession(req,fail(503),"");
     return fail(503);
   }
+}
+
+// Fixed tools only. Never forward caller-supplied metadata, identities or JSON-RPC methods.
+const assistantTools = new Set(["pr_submissions","pr_receipt","approval_inbox","quote_compare","pr_preview","po_preview"]);
+async function partsTool(req:NextRequest,iam:string,session:string){
+  const input=await req.json().catch(()=>null);
+  if(!assistantTools.has(input?.name)||!input.args||typeof input.args!=="object"||Array.isArray(input.args))return fail(400);
+  try{
+    const upstream=await fetch(iam+"/mcp",{
+      method:"POST",cache:"no-store",redirect:"error",signal:req.signal,
+      headers:{Authorization:"Bearer "+session,"Content-Type":"application/json"},
+      body:JSON.stringify({id:crypto.randomUUID(),jsonrpc:"2.0",method:"tools/call",
+        params:{name:input.name,arguments:input.args}})
+    });
+    if(!upstream.ok)return fail(upstream.status);
+    const rpc=await upstream.json();
+    if(rpc.error)return fail(rpc.error.code===-32003?403:502);
+    const raw=rpc.result?.content?.[0]?.text;
+    if(rpc.result?.isError)return fail(typeof raw==="string"&&raw.includes("权限")?403:502);
+    const result=JSON.parse(raw);
+    if(result.code!==200){
+      const status=[400,403,404,409,422].includes(result.code)?result.code:502;
+      return NextResponse.json({message:status===502?"业务服务暂不可用":result.message},{status});
+    }
+    return NextResponse.json(result.data,{headers:{"Cache-Control":"no-store"}});
+  }catch{return fail(502)}
 }

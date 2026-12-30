@@ -86,7 +86,7 @@
 
 - **接入方式**。在 `/parts-erp` 查看库存、采购申请、订单和内嵌助手。Next.js 用 `PARTS_ERP_ORIGIN` 将业务请求转给 Java ERP。FastMCP 设置 `ERP_SOURCE=parts`，将 `ERP_BASE_URL` 指向 PartsERP 的 `/internal/parts`，两端配置相同的 `PARTS_TOOL_SECRET`，并在网关启用 `AG_PARTS_SERVER=parts`。FastMCP 还需通过请求元数据接收网关签发的一次性委托，服务凭证单独不能查询。[完整启动步骤](https://github.com/wodrake/PartsERP#用-docker-compose-本地运行)
 - **登录**。Next.js 设置服务端 `IAM_ORIGIN` 指向 AgentGate，浏览器通过同源 `/identity/login`、`/identity/me`、`/identity/logout` 登录、查身份和退出。FastAPI 保留 `AG_MANAGED=1` 和 `AG_URL`，负责校验聊天请求。员工用用户 ID 和个人凭证登录一次，工作台和助手共用临时会话。PartsERP 按当前身份校验审批、建单和收货权限。
-- **工具调用**。助手经 AgentGate 调用物料、库存和补货建议等只读 MCP 工具。在对话中提出采购申请或订单方案后，用户确认卡片，由浏览器携当前会话请求 PartsERP。ERP 重新验证岗位、单据状态和批准额度。主管审批、对外下单、收货由相应人员办理。
+- **工具调用**。PartsERP 模式按岗位提供 L1 查询（11 个）和 L2 申请、订单预览（2 个）。同源代理只接收 6 个流程工具名，带本人会话调用 AgentGate。L3 正式提交、批准、建单由用户确认，Java 重新核对身份、权限和业务状态。DeepSeek 已实测自主调用申请和订单预览，Chrome 通过三个岗位的确认流程。[真实联调报告](docs/MCP_TIERS_E2E.md) · [分级授权、升级清单与验证结果](https://github.com/wodrake/PartsERP/blob/main/docs/MCP_TIERS.md)
 - **真实联调**。Chrome 验证了登录、助手生成申请卡片、编辑和确认提交。DeepSeek 经 AgentGate 和 FastMCP 查到了 MySQL 新建物料，回答中的名称和编码与工具返回一致。独立 Docker Compose 环境也复跑了采购审批、70 件分两批收货、并发出库和凭证吊销。吊销后的首条 Java 和 MCP 请求均返回 401。外部下单与供货使用演示登记。[截图与联调报告](https://github.com/wodrake/PartsERP/blob/main/docs/VERIFICATION.md)
 
 ## 🏗️ 系统架构

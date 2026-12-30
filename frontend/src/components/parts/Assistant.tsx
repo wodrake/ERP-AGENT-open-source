@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { MessageSquare, Package, X } from "lucide-react";
-import { api, auth, errorMessage, number, statuses, today, type Line, type Dialog, type Row } from "./api";
+import { api, assistantTool, auth, errorMessage, number, statuses, today, type Line, type Dialog, type Row } from "./api";
 import { Entry, LineItems } from "./Forms";
 import "./workspace.css";
 
@@ -46,7 +46,8 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
     let active=true;
     async function refreshReceipts() {
       try {
-        const ids:number[]=await api("/requisitions/my-submissions");
+        if(!profile?.permissions?.includes("request"))return;
+        const ids:number[]=await assistantTool("pr_submissions");
         if(active)setReceipts(previous=>Array.from(new Set([...ids,...previous])).slice(0,20));
       } catch(e) {
         if(active)setNotice(errorMessage(e));
@@ -58,7 +59,7 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
       active=false;
       window.removeEventListener("focus",refreshReceipts);
     };
-  },[user]);
+  },[user,profile?.permissions]);
 
   function saveReceipt(id:number) {
     setReceipts(previous=>[id,...previous.filter(saved=>saved!==id)].slice(0,20));
@@ -67,7 +68,7 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
   async function track(id:number) {
     setTracking(id);
     try {
-      const current=await api("/requisitions/"+id+"/submission-status");
+      const current=await assistantTool("pr_receipt",{pr_id:id});
       setTracked(previous=>({...previous,[id]:current}));
     } catch(e) {
       setTracked(previous=>({...previous,[id]:{error:errorMessage(e)}}));
@@ -79,7 +80,7 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
       setNotice("待审批列表仅采购主管可查看。你可以在自己的提交回执里查询进度。");
       return;
     }
-    setInbox(await api("/requisitions/approval-inbox"));
+    setInbox(await assistantTool("approval_inbox"));
   }
 
   async function approve(event:FormEvent<HTMLFormElement>) {
@@ -88,7 +89,7 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
     const {row,key}=review;
     setBusy(true);setNotice("");
     try {
-      await api("/requisitions/"+row.id+"/assistant-approve",{version:row.version,note:opinion.trim()},key);
+      await api("/requisitions/"+row.id+"/assistant-approve",{version:row.version,note:opinion.trim(),confirmed:true},key);
       setReview(undefined);
       setInbox(previous=>previous?.filter(pr=>pr.id!==row.id));
       setMessages(previous=>[...previous,{role:"assistant",text:number("PR",row.id)+" 已批准。"}]);
@@ -105,7 +106,7 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
         await fetchInbox();
         return;
       }
-      const instruction='你正在 PartsERP 中工作。数据只能通过只读工具查询，禁止自行执行写操作。若用户明确要求生成采购申请卡片，先查物料和补货数据，回答末尾另起一行输出 PARTS_ACTION {"action":"SUBMIT_PR","lines":[{"partId":数字,"quantity":数字}],"reason":"原因"}。若用户明确提供 PR 数字编号并要求比价，输出 PARTS_ACTION {"action":"COMPARE_PR","prId":数字}。用户询问采购待办或有哪些申请需要审批时，输出 PARTS_ACTION {"action":"LIST_PENDING_APPROVALS"}。审批结果只能由用户在确认卡片上提交后生成，不要声称已批准。其它情况不要输出动作。\n用户问题：';
+      const instruction='你正在 PartsERP 中工作。查询与预览均不等于提交。禁止自行执行写入或声称已完成提交。需要用户操作时由前端展示卡片，禁止输出确认指令。若用户明确要求生成采购申请卡片，先查物料和补货数据，回答末尾另起一行输出 PARTS_ACTION {"action":"SUBMIT_PR","lines":[{"partId":数字,"quantity":数字}],"reason":"原因"}。若用户明确提供 PR 数字编号并要求比价，输出 PARTS_ACTION {"action":"COMPARE_PR","prId":数字}。用户询问采购待办或有哪些申请需要审批时，输出 PARTS_ACTION {"action":"LIST_PENDING_APPROVALS"}。审批结果只能由用户在确认卡片上提交后生成，不要声称已批准。其它情况不要输出动作。\n用户问题：';
       let runId:string|undefined;
       const answer=await streamMessage(thread,instruction+input,v=>setLive(v.replace(/PARTS_ACTION[\s\S]*/,"")),id=>{runId=id});
       setMessages(m=>[...m,{role:"assistant",runId,text:answer.replace(/PARTS_ACTION[\s\S]*/,"").trim()}]);
@@ -115,8 +116,8 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
         if(command.action==="LIST_PENDING_APPROVALS")await fetchInbox();
         if(command.action==="SUBMIT_PR"&&profile?.permissions?.includes("request")&&Array.isArray(command.lines)&&command.lines.length&&command.lines.every((x:Line)=>typeof x.quantity==="number"&&parts.some(p=>p.id===x.partId)&&Number.isSafeInteger(x.quantity)&&x.quantity>0)){setCard(command);}
         if(command.action==="COMPARE_PR"&&profile?.permissions?.includes("order")&&Number.isSafeInteger(command.prId)){
-          const prs:Row[]=await api("/requisitions"), pr=prs.find(x=>x.id===command.prId);
-          if(pr?.status==="APPROVED")setCard({...command,pr,choices:await api("/requisitions/"+pr.id+"/comparison")});
+          const {pr,choices}=await assistantTool("quote_compare",{pr_id:command.prId});
+          if(pr?.status==="APPROVED")setCard({...command,pr,choices});
           else setNotice("申请未批准或不可转单。");
         }
       }
@@ -125,14 +126,14 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
   function edit(selection?:Row){
     if(!card)return;
     const pr=card.pr;
-    const key=crypto.randomUUID();
     setDialog({title:pr?"确认前编辑订单":"确认前编辑申请",lineKind:"price",
       lines:pr?selection?.lines:card.lines?.map((x:Line)=>({...x,unitPrice:parts.find(p=>p.id===x.partId)?.referencePrice||0})),
       fields:pr?[{name:"deliveryDate",label:"成交交期",type:"date",value:selection?.deliveryDate}]:[
         {name:"reason",label:"需求原因",value:card.reason||"库存补货"},{name:"dueDate",label:"期望到货日",type:"date",value:today()}],
       submit:async x=>{
-        const payload=pr?{...x,prId:pr.id,version:pr.version,supplierId:selection?.supplierId}:x;
-        const result=await api("/previews",{action:pr?"CREATE_PO":"SUBMIT_PR",payload},key);
+        const result=pr
+          ?await assistantTool("po_preview",{pr_id:pr.id,version:pr.version,supplier_id:selection?.supplierId,delivery_date:x.deliveryDate,lines:x.lines})
+          :await assistantTool("pr_preview",{reason:x.reason,due_date:x.dueDate,lines:x.lines});
         setPreview({...result,confirmation:crypto.randomUUID()});setNotice("");
       }});
   }
@@ -160,7 +161,7 @@ export default function Assistant({profile,parts,close,refresh}:{profile?:Row;pa
         </div>
       </form>}
       {card&&<div className="pe-preview">{card.pr?<>{card.choices?.map((x:Row)=><div className="pe-summary" key={x.supplierId}><span>{x.supplierName} · {x.missing?.length?"缺报价":`¥ ${x.total} · ${x.deliveryDate}`}</span>{x.missing?.length===0&&<button onClick={()=>edit(x)}>编辑方案</button>}</div>)}</>:<button onClick={()=>edit()}>编辑申请方案</button>}</div>}
-      {preview&&<div className="pe-preview"><h3>待确认</h3><p>{preview.summary.reason||preview.summary.supplierName} · ¥ {preview.summary.total}</p><LineItems lines={preview.summary.lines||[]}/><div className="pe-modal-actions"><button onClick={()=>setPreview(undefined)}>拒绝</button><button disabled={busy} className="pe-primary" onClick={async()=>{setBusy(true);try{const r=await api("/previews/"+preview.id+"/confirm",{},preview.confirmation);setNotice("已创建 "+number(r.prId?"PO":"PR",r.id));if(!r.prId)saveReceipt(r.id);setPreview(undefined);setCard(undefined);await refresh();}catch(e){setNotice(errorMessage(e));}finally{setBusy(false);}}}>确认提交</button></div></div>}
+      {preview&&<div className="pe-preview"><h3>待确认</h3><p>{preview.summary.reason||preview.summary.supplierName} · ¥ {preview.summary.total}</p><LineItems lines={preview.summary.lines||[]}/><div className="pe-modal-actions"><button onClick={()=>setPreview(undefined)}>拒绝</button><button disabled={busy} className="pe-primary" onClick={async()=>{setBusy(true);try{const r=await api("/previews/"+preview.id+"/confirm",{confirmed:true},preview.confirmation);setNotice("已创建 "+number(r.prId?"PO":"PR",r.id));if(!r.prId)saveReceipt(r.id);setPreview(undefined);setCard(undefined);await refresh();}catch(e){setNotice(errorMessage(e));}finally{setBusy(false);}}}>确认提交</button></div></div>}
       {receipts.map(id=>{
         const status=tracked[id];
         return <section className="pe-preview" aria-label={"提交回执 "+number("PR",id)} key={id}>

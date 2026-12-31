@@ -142,12 +142,35 @@ async def stream_chat_response(
                 return
             current_input = prepared["input"]
 
-        async for namespace, chunk_type, chunk in session.agent.astream(
-            input=current_input,
-            config=config,
-            stream_mode=["messages", "values", "custom"],
-            subgraphs=True,
-        ):
+        from ...agent import public_cache
+        public = None
+        if resume_data is None and len(display_messages) == 1:
+            public = await public_cache.answer(message, agent=session.agent, config=config)
+        if public:
+            assistant_content, policy, status = public
+            await session.agent.aupdate_state(config, {"messages": [
+                {"role": "user", "content": message},
+                {"role": "assistant", "content": assistant_content},
+            ]}, as_node="__start__")
+            # Mark this standalone turn complete, without scheduling graph work.
+            await session.agent.aupdate_state(config, None, as_node="__end__")
+            harness_trace.append({"type": "response_cache", "policy": policy, "status": status})
+            yield sse_event("cache", {"policy": policy, "status": status})
+            yield sse_event("thinking", {"status": "end"})
+            yield sse_event("token", {"content": assistant_content, "source": "main"})
+
+        async def graph_events():
+            if public:
+                return
+            async for item in session.agent.astream(
+                input=current_input,
+                config=config,
+                stream_mode=["messages", "values", "custom"],
+                subgraphs=True,
+            ):
+                yield item
+
+        async for namespace, chunk_type, chunk in graph_events():
             # ===== 中断检测 + 结构化 Harness 状态读取（必须在 messages 处理之前）=====
             if chunk_type == "values":
                 if isinstance(chunk, dict):

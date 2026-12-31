@@ -27,3 +27,11 @@
 ## 动态鉴权缓存
 
 托管登录复用后端 HTTP 连接，每次请求独立携带登录令牌。权限校验和版本失效由网关完成，ERP 不缓存授权决定。参见[真实联调记录与复现步骤](reports/identity-cache.md)。
+
+## 自适应回答缓存
+
+在 PartsERP 目录执行 `docker compose -f compose.yaml -f ../ERP-Agent/deploy/compose.public-cache.yaml up -d --build`。要求先配置好原有联调环境，并使用匹配版本的 AgentGate 和助手。内网向量服务首次构建需要下载 MiniLM。未配置向量服务时只有精确复用。
+
+用户无需传缓存参数。助手只将首轮、无历史、无待审批的公共术语问题送到专用无工具模型请求。固定提示词中不加入身份、记忆或企业资料。会话身份与预算仍沿用 AgentGate。助手写回对话记录和检查点，前端收到 cache、token、done 事件。短答会等模型返回完整内容后一次发送。其他问题继续走原有 Agent 流程。
+
+`AG_FAQ_CACHE=0` 只关闭回答复用，保留短答路径。`AG_PUBLIC_FAQ=0` 连同短答路径一起关闭。修改后重建 backend 容器。对照方法见[联调报告](reports/public-cache/README.md)。

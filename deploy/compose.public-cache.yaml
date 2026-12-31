@@ -1,0 +1,12 @@
+# Apply after PartsERP/compose.yaml. Paths are relative to PartsERP.
+services:
+  embedding:
+    image: agentgate-embed:local
+    build: ${AGENTGATE_DIR:-../AgentGate}/deploy/embed
+  gateway:
+    environment:
+      AG_EMBEDDING_URL: http://embedding:8091/v1/embeddings
+  backend:
+    environment:
+      AG_PUBLIC_FAQ: "${AG_PUBLIC_FAQ:-1}"
+      AG_FAQ_CACHE: "${AG_FAQ_CACHE:-1}"
